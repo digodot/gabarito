@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leitor OMR — Passos 1 a 6 (PWA)</title>
+  <title>Leitor OMR — Passos 1 a 6 (PWA • 6 Âncoras)</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1d4ed8" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -173,7 +173,7 @@
   <div class="container">
     <header>
       <h1>Leitor de Cartão-Resposta (OMR)</h1>
-      <p>Passo 1 (PDF) • Passo 2 (Gabarito) • Passo 3 (Câmera) • Passo 4 (Leitura) • Passo 5 (Turma) • Passo 6 (PWA)</p>
+      <p>Passo 1 (PDF • 6 Âncoras) • Passo 2 (Gabarito) • Passo 3 (Câmera) • Passo 4 (Leitura) • Passo 5 (Turma) • Passo 6 (PWA)</p>
     </header>
 
     <div class="tabs">
@@ -319,7 +319,7 @@
     <!-- ==================== PASSO 3, 4 & 5 ==================== -->
     <div id="panel-step3" class="tab-panel">
       <div class="card">
-        <h2>3. Câmera e Autodetecção de Âncoras</h2>
+        <h2>3. Câmera e Autodetecção de Âncoras (6 Guias)</h2>
         <p class="hint" id="cvStatusText">Carregando OpenCV.js...</p>
 
         <div class="camera-wrap">
@@ -330,7 +330,7 @@
               <div class="corner tl"></div><div class="corner tr"></div>
               <div class="corner bl"></div><div class="corner br"></div>
             </div>
-            <div class="guide-label">Aponte para os 4 quadrados pretos — a borda verde trava e registra</div>
+            <div class="guide-label">Alinhe os 6 quadrados pretos junto à grade — trava e registra automaticamente</div>
           </div>
         </div>
 
@@ -432,7 +432,7 @@
     function onOpenCvReady() {
       opencvReady = true;
       const el = document.getElementById("cvStatusText");
-      if (el) el.textContent = "OpenCV.js pronto! Aponte para os 4 quadrados pretos ou envie uma foto.";
+      if (el) el.textContent = "OpenCV.js pronto! Alinhe os 6 quadrados pretos ou envie uma foto.";
     }
 
     let students = [];
@@ -639,12 +639,12 @@
         const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
         const letters = ["A", "B", "C", "D", "E"].slice(0, altCount);
         const entries = buildQuestionEntries(qCount, useSubjects);
-        const gridTop = 74, gridBottom = 278, gridLeft = 18, gridRight = 192, anchorSize = 8;
+        const gridTop = 74, gridBottom = 276, gridLeft = 20, gridRight = 190, anchorSize = 6.5;
         const cols = colsSetting === "auto" ? (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4))) : parseInt(colsSetting, 10);
         const rowsPerCol = Math.ceil(entries.length / cols);
         const colWidth = (gridRight - gridLeft) / cols;
-        const baseRowHeight = Math.min(8.2, (gridBottom - gridTop - 14) / Math.max(1, rowsPerCol));
-        const rowHeight = Math.min(9.6, baseRowHeight * rowSpacing);
+        const baseRowHeight = Math.min(8.0, (gridBottom - gridTop - 14) / Math.max(1, rowsPerCol));
+        const rowHeight = Math.min(9.4, baseRowHeight * rowSpacing);
         const bubbleRadius = (cols >= 4 ? 2.0 : (cols === 3 ? 2.3 : 2.7)) * bubbleScale;
 
         for (let i = 0; i < students.length; i++) {
@@ -668,18 +668,22 @@
           doc.text("INSTRUÇÕES: Preencha totalmente a bolinha com caneta preta ou azul escura.", 105, 67, { align: "center" });
           doc.setTextColor(0, 0, 0);
 
+          // 6 âncoras próximas à grade (topo, meio e base em ambos os lados)
+          const anchorYs = [gridTop + 1, (gridTop + gridBottom) / 2 - anchorSize / 2, gridBottom - anchorSize];
+          const anchorXs = [gridLeft - 7, gridRight + 0.5];
           doc.setFillColor(0, 0, 0);
-          doc.rect(gridLeft - 6, gridTop - 2, anchorSize, anchorSize, "F");
-          doc.rect(gridRight - 2, gridTop - 2, anchorSize, anchorSize, "F");
-          doc.rect(gridLeft - 6, gridBottom - 2, anchorSize, anchorSize, "F");
-          doc.rect(gridRight - 2, gridBottom - 2, anchorSize, anchorSize, "F");
+          for (const ay of anchorYs) {
+            for (const ax of anchorXs) {
+              doc.rect(ax, ay, anchorSize, anchorSize, "F");
+            }
+          }
 
           let qVisualIdx = 0;
           for (let idx = 0; idx < entries.length; idx++) {
             const entry = entries[idx];
             const colIdx = Math.floor(idx / rowsPerCol), rowIdx = idx % rowsPerCol;
-            const startX = gridLeft + colIdx * colWidth + 5, y = gridTop + 12 + rowIdx * rowHeight;
-            const rowBoxW = colWidth - 8, rowBoxH = Math.min(6.6, rowHeight - 1.2);
+            const startX = gridLeft + colIdx * colWidth + 4, y = gridTop + 11 + rowIdx * rowHeight;
+            const rowBoxW = colWidth - 7, rowBoxH = Math.min(6.6, rowHeight - 1.2);
             if (entry.type === "header") {
               doc.setFillColor(203, 213, 225); doc.rect(startX - 1.5, y - 3.8, rowBoxW, Math.min(5.8, rowHeight - 1.0), "F");
               doc.setFont("helvetica", "bold"); doc.setFontSize(cols >= 3 ? 6.5 : 7.5); doc.setTextColor(15, 23, 42);
@@ -701,7 +705,7 @@
           }
         }
         doc.save(`cartoes_${examId}_${qCount}q.pdf`);
-        showStatus(pdfStatus, `PDF gerado com sucesso! (${students.length} página(s) A4).`);
+        showStatus(pdfStatus, `PDF gerado com sucesso! (${students.length} página(s) A4, 6 âncoras).`);
       } catch (err) { showStatus(pdfStatus, "Erro ao gerar PDF: " + err.message, true); }
       finally { btnGeneratePdf.disabled = false; }
     });
@@ -801,9 +805,9 @@
     document.getElementById("keyNumQuestions").addEventListener("change", renderAnswerKeyEditor);
     document.getElementById("keyNumAlternatives").addEventListener("change", renderAnswerKeyEditor);
 
-    // ==================== PASSO 3 & 4: CÂMERA + LIVE OMR ====================
+    // ==================== PASSO 3 & 4: CÂMERA + 6 ÂNCORAS + LIVE OMR ====================
     let camStream = null, torchOn = false;
-    let liveDetectTimer = null, smoothedCorners = null, stableFrames = 0;
+    let liveDetectTimer = null, smoothedAnchors = null, stableFrames = 0;
     let lastAutoKey = "", autoCooldownUntil = 0, resumeTrackTimer = null;
 
     const cameraVideo = document.getElementById("cameraVideo");
@@ -821,7 +825,7 @@
     function stopLiveAnchorTracking() {
       if (liveDetectTimer) { clearInterval(liveDetectTimer); liveDetectTimer = null; }
       if (resumeTrackTimer) { clearTimeout(resumeTrackTimer); resumeTrackTimer = null; }
-      smoothedCorners = null;
+      smoothedAnchors = null;
       stableFrames = 0;
       const overlay = document.getElementById("liveOverlayCanvas");
       if (overlay) overlay.getContext("2d").clearRect(0, 0, overlay.width, overlay.height);
@@ -835,6 +839,68 @@
       lastAutoKey = key;
       autoCooldownUntil = now + 2500;
       return true;
+    }
+
+    function groupAnchorsByBand(anchors, imgHeight) {
+      const bands = { top: [], mid: [], bot: [] };
+      for (const a of anchors) {
+        const r = a.cy / imgHeight;
+        if (r < 0.42) bands.top.push(a);
+        else if (r < 0.72) bands.mid.push(a);
+        else bands.bot.push(a);
+      }
+      const pickLR = (arr) => {
+        if (!arr.length) return null;
+        const s = [...arr].sort((p, q) => p.cx - q.cx);
+        return { left: s[0], right: s[s.length - 1] };
+      };
+      return { top: pickLR(bands.top), mid: pickLR(bands.mid), bot: pickLR(bands.bot) };
+    }
+
+    function detectAnchorGrid(srcMat) {
+      const gray = new cv.Mat(), blur = new cv.Mat(), thresh = new cv.Mat(), contours = new cv.MatVector(), hierarchy = new cv.Mat();
+      cv.cvtColor(srcMat, gray, cv.COLOR_RGBA2GRAY);
+      cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
+      cv.adaptiveThreshold(blur, thresh, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 25, 10);
+      cv.findContours(thresh, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
+      const candidates = [];
+      const minArea = (srcMat.rows * srcMat.cols) * 0.00012;
+      const maxArea = (srcMat.rows * srcMat.cols) * 0.025;
+
+      for (let i = 0; i < contours.size(); i++) {
+        const cnt = contours.get(i);
+        const area = cv.contourArea(cnt);
+        if (area < minArea || area > maxArea) continue;
+        const rect = cv.boundingRect(cnt);
+        const ratio = rect.width / rect.height;
+        if (ratio > 0.65 && ratio < 1.55) {
+          const fill = area / (rect.width * rect.height);
+          if (fill > 0.48) {
+            candidates.push({ cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2, area });
+          }
+        }
+      }
+
+      gray.delete(); blur.delete(); thresh.delete(); contours.delete(); hierarchy.delete();
+      if (candidates.length < 4) return null;
+
+      let tl = candidates[0], tr = candidates[0], bl = candidates[0], br = candidates[0];
+      for (const p of candidates) {
+        if (p.cx + p.cy < tl.cx + tl.cy) tl = p;
+        if (p.cx - p.cy > tr.cx - tr.cy) tr = p;
+        if (p.cy - p.cx > bl.cy - bl.cx) bl = p;
+        if (p.cx + p.cy > br.cx + br.cy) br = p;
+      }
+
+      const bands = groupAnchorsByBand(candidates, srcMat.rows);
+      const hasSix = Boolean(bands.top && bands.mid && bands.bot);
+
+      const ordered = hasSix
+        ? [bands.top.left, bands.top.right, bands.mid.left, bands.mid.right, bands.bot.left, bands.bot.right]
+        : [tl, tr, bl, br];
+
+      return { mode: hasSix ? "6-band" : "4-corner", anchors: ordered, bands };
     }
 
     function startLiveAnchorTracking() {
@@ -856,47 +922,55 @@
         overlay.height = overlay.clientHeight || work.height;
         ctx.clearRect(0, 0, overlay.width, overlay.height);
 
-        let src, anchors;
+        let src, gridInfo;
         try {
           src = cv.imread(work);
-          anchors = detectFourAnchors(src);
+          gridInfo = detectAnchorGrid(src);
         } finally {
           if (src) src.delete();
         }
 
-        if (!anchors) {
+        if (!gridInfo) {
           stableFrames = 0;
-          smoothedCorners = null;
+          smoothedAnchors = null;
           return;
         }
 
         const sx = overlay.width / work.width;
         const sy = overlay.height / work.height;
-        const pts = anchors.map((p) => ({ x: p.cx * sx, y: p.cy * sy }));
+        const pts = gridInfo.anchors.map((p) => ({ x: p.cx * sx, y: p.cy * sy }));
 
-        if (!smoothedCorners) {
-          smoothedCorners = pts;
+        if (!smoothedAnchors || smoothedAnchors.length !== pts.length) {
+          smoothedAnchors = pts;
         } else {
           const alpha = 0.35;
-          smoothedCorners = pts.map((p, i) => ({
-            x: smoothedCorners[i].x * (1 - alpha) + p.x * alpha,
-            y: smoothedCorners[i].y * (1 - alpha) + p.y * alpha
+          smoothedAnchors = pts.map((p, i) => ({
+            x: smoothedAnchors[i].x * (1 - alpha) + p.x * alpha,
+            y: smoothedAnchors[i].y * (1 - alpha) + p.y * alpha
           }));
         }
 
-        const [tl, tr, bl, br] = smoothedCorners;
         ctx.save();
         ctx.lineWidth = 3;
         ctx.strokeStyle = "#22c55e";
         ctx.beginPath();
-        ctx.moveTo(tl.x, tl.y); ctx.lineTo(tr.x, tr.y);
-        ctx.lineTo(br.x, br.y); ctx.lineTo(bl.x, bl.y);
-        ctx.closePath();
+        if (smoothedAnchors.length === 6) {
+          const [tl, tr, ml, mr, bl, br] = smoothedAnchors;
+          ctx.moveTo(tl.x, tl.y); ctx.lineTo(tr.x, tr.y);
+          ctx.lineTo(mr.x, mr.y); ctx.lineTo(br.x, br.y);
+          ctx.lineTo(bl.x, bl.y); ctx.lineTo(ml.x, ml.y);
+          ctx.closePath();
+        } else {
+          const [tl, tr, bl, br] = smoothedAnchors;
+          ctx.moveTo(tl.x, tl.y); ctx.lineTo(tr.x, tr.y);
+          ctx.lineTo(br.x, br.y); ctx.lineTo(bl.x, bl.y);
+          ctx.closePath();
+        }
         ctx.stroke();
 
-        smoothedCorners.forEach((c) => {
+        smoothedAnchors.forEach((c) => {
           ctx.fillStyle = "rgba(34, 197, 94, 0.25)";
-          ctx.beginPath(); ctx.arc(c.x, c.y, 14, 0, Math.PI * 2);
+          ctx.beginPath(); ctx.arc(c.x, c.y, 12, 0, Math.PI * 2);
           ctx.fill(); ctx.stroke();
         });
         ctx.restore();
@@ -1003,13 +1077,11 @@
       if (!window.jsQR || !canvas.width || !canvas.height) return null;
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
 
-      // 1. Tentativa na imagem inteira
       const fullData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const fullCode = jsQR(fullData.data, fullData.width, fullData.height, { inversionAttempts: "attemptBoth" });
       const parsedFull = parseQrPayload(fullCode?.data);
       if (parsedFull) return parsedFull;
 
-      // 2. Recorte do quadrante superior direito (onde o QR fica no PDF) ampliado
       const cropW = Math.floor(canvas.width * 0.42);
       const cropH = Math.floor(canvas.height * 0.32);
       const cropX = Math.max(0, canvas.width - cropW);
@@ -1026,7 +1098,6 @@
       const parsedCrop = parseQrPayload(cropCode?.data);
       if (parsedCrop) return parsedCrop;
 
-      // 3. Alto contraste no recorte do QR
       const px = cropData.data;
       for (let i = 0; i < px.length; i += 4) {
         const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
@@ -1036,44 +1107,6 @@
       tctx.putImageData(cropData, 0, 0);
       const hiCode = jsQR(cropData.data, cropData.width, cropData.height, { inversionAttempts: "attemptBoth" });
       return parseQrPayload(hiCode?.data);
-    }
-
-    function detectFourAnchors(srcMat) {
-      const gray = new cv.Mat(), blur = new cv.Mat(), thresh = new cv.Mat(), contours = new cv.MatVector(), hierarchy = new cv.Mat();
-      cv.cvtColor(srcMat, gray, cv.COLOR_RGBA2GRAY);
-      cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
-      cv.adaptiveThreshold(blur, thresh, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 25, 10);
-      cv.findContours(thresh, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
-
-      const candidates = [];
-      const minArea = (srcMat.rows * srcMat.cols) * 0.00015;
-      const maxArea = (srcMat.rows * srcMat.cols) * 0.025;
-
-      for (let i = 0; i < contours.size(); i++) {
-        const cnt = contours.get(i);
-        const area = cv.contourArea(cnt);
-        if (area < minArea || area > maxArea) continue;
-        const rect = cv.boundingRect(cnt);
-        const ratio = rect.width / rect.height;
-        if (ratio > 0.65 && ratio < 1.55) {
-          const fill = area / (rect.width * rect.height);
-          if (fill > 0.48) {
-            candidates.push({ cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2, area });
-          }
-        }
-      }
-
-      gray.delete(); blur.delete(); thresh.delete(); contours.delete(); hierarchy.delete();
-      if (candidates.length < 4) return null;
-
-      let tl = candidates[0], tr = candidates[0], bl = candidates[0], br = candidates[0];
-      for (const p of candidates) {
-        if (p.cx + p.cy < tl.cx + tl.cy) tl = p;
-        if (p.cx - p.cy > tr.cx - tr.cy) tr = p;
-        if (p.cy - p.cx > bl.cy - bl.cx) bl = p;
-        if (p.cx + p.cy > br.cx + br.cy) br = p;
-      }
-      return [tl, tr, bl, br];
     }
 
     function computeAdaptiveDarkCutoff(grayMat) {
@@ -1100,6 +1133,17 @@
       return total ? dark / total : 0;
     }
 
+    function warpBand(srcMat, topL, topR, botL, botR, outX, outW, outY0, outY1) {
+      const bandH = outY1 - outY0;
+      const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [topL.cx, topL.cy, topR.cx, topR.cy, botL.cx, botL.cy, botR.cx, botR.cy]);
+      const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [outX, 0, outX + outW, 0, outX, bandH, outX + outW, bandH]);
+      const M = cv.getPerspectiveTransform(srcTri, dstTri);
+      const patch = new cv.Mat();
+      cv.warpPerspective(srcMat, patch, M, new cv.Size(outX + outW, bandH));
+      srcTri.delete(); dstTri.delete(); M.delete();
+      return patch;
+    }
+
     function runOmrPipeline(isAuto = false) {
       const qrInfo = decodeQrFromCanvas(capturedCanvas);
       const savedKeys = loadSavedKeysMap();
@@ -1117,29 +1161,44 @@
       warpedCanvas.width = targetW; warpedCanvas.height = targetH;
       warpedCanvas.style.display = "block";
 
-      let usedAnchors = false;
+      let anchorMode = "Fallback";
       if (opencvReady && typeof cv !== "undefined") {
         const src = cv.imread(capturedCanvas);
-        const anchors = detectFourAnchors(src);
-        const dst = new cv.Mat();
+        const gridInfo = detectAnchorGrid(src);
+        const dst = cv.Mat.zeros(targetH, targetW, src.type());
 
-        if (anchors) {
-          usedAnchors = true;
-          const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
-            anchors[0].cx, anchors[0].cy, anchors[1].cx, anchors[1].cy,
-            anchors[2].cx, anchors[2].cy, anchors[3].cx, anchors[3].cy
-          ]);
-          const padX = 68, padTop = 248, padBottom = 1320;
-          const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
-            padX, padTop, targetW - padX, padTop,
-            padX, padBottom, targetW - padX, padBottom
-          ]);
+        const padX = 86, padTop = 262, padMid = 795, padBottom = 1320;
+        const gridW = targetW - padX * 2;
+
+        if (gridInfo && gridInfo.mode === "6-band" && gridInfo.bands.top && gridInfo.bands.mid && gridInfo.bands.bot) {
+          anchorMode = "6 âncoras (por faixa)";
+          const { top, mid, bot } = gridInfo.bands;
+
+          const p1 = warpBand(src, top.left, top.right, mid.left, mid.right, padX, gridW, padTop, padMid);
+          const p2 = warpBand(src, mid.left, mid.right, bot.left, bot.right, padX, gridW, padMid, padBottom);
+
+          const roi1 = dst.roi(new cv.Rect(padX, padTop, gridW, padMid - padTop));
+          const crop1 = p1.roi(new cv.Rect(padX, 0, gridW, padMid - padTop));
+          crop1.copyTo(roi1);
+
+          const roi2 = dst.roi(new cv.Rect(padX, padMid, gridW, padBottom - padMid));
+          const crop2 = p2.roi(new cv.Rect(padX, 0, gridW, padBottom - padMid));
+          crop2.copyTo(roi2);
+
+          roi1.delete(); crop1.delete(); p1.delete();
+          roi2.delete(); crop2.delete(); p2.delete();
+        } else if (gridInfo) {
+          anchorMode = "4 âncoras (global)";
+          const [tl, tr, bl, br] = gridInfo.anchors;
+          const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [tl.cx, tl.cy, tr.cx, tr.cy, bl.cx, bl.cy, br.cx, br.cy]);
+          const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [padX, padTop, targetW - padX, padTop, padX, padBottom, targetW - padX, padBottom]);
           const M = cv.getPerspectiveTransform(srcTri, dstTri);
           cv.warpPerspective(src, dst, M, new cv.Size(targetW, targetH));
           srcTri.delete(); dstTri.delete(); M.delete();
         } else {
           cv.resize(src, dst, new cv.Size(targetW, targetH));
         }
+
         cv.imshow(warpedCanvas, dst);
 
         const gray = new cv.Mat();
@@ -1151,10 +1210,10 @@
         const rowsPerCol = Math.ceil(entries.length / cols);
         const rowSpacing = lastExam?.rowSpacing || 1;
 
-        const gridTopPx = 252, gridBottomPx = 1322, gridLeftPx = 86, gridRightPx = 914;
+        const gridTopPx = 266, gridBottomPx = 1318, gridLeftPx = 86, gridRightPx = 914;
         const colWidthPx = (gridRightPx - gridLeftPx) / cols;
-        const baseRowH = Math.min(39, (gridBottomPx - gridTopPx - 66) / Math.max(1, rowsPerCol));
-        const rowHPx = Math.min(46, baseRowH * rowSpacing);
+        const baseRowH = Math.min(38.5, (gridBottomPx - gridTopPx - 64) / Math.max(1, rowsPerCol));
+        const rowHPx = Math.min(45.5, baseRowH * rowSpacing);
         const sampleRadius = cols >= 4 ? 8 : (cols === 3 ? 10 : 12);
 
         const threshold = (parseInt(document.getElementById("omrThreshold").value, 10) || 35) / 100;
@@ -1169,8 +1228,8 @@
           if (entry.type === "header") continue;
 
           const colIdx = Math.floor(idx / rowsPerCol), rowIdx = idx % rowsPerCol;
-          const startX = gridLeftPx + colIdx * colWidthPx + 24;
-          const y = gridTopPx + 57 + rowIdx * rowHPx;
+          const startX = gridLeftPx + colIdx * colWidthPx + 20;
+          const y = gridTopPx + 54 + rowIdx * rowHPx;
           const bubbleStartX = startX + (cols >= 4 ? 31 : 44);
           const bubbleStep = cols >= 4 ? 26.6 : (cols === 3 ? 35.2 : (cols === 2 ? 45.7 : 56.2));
 
@@ -1214,7 +1273,7 @@
         document.getElementById("kpiBlank").textContent = gradedCount > 0 ? blank : "-";
 
         document.getElementById("omrMetaInfo").textContent =
-          `Prova: ${selectedId || "N/A"} | Aluno (QR): ${qrInfo?.studentNum ? "Nº " + String(qrInfo.studentNum).padStart(2, "0") : "Não lido"} | Âncoras: ${usedAnchors ? "4 detectadas" : "Fallback"} | Corte: ${Math.round(cutoff)}`;
+          `Prova: ${selectedId || "N/A"} | Aluno (QR): ${qrInfo?.studentNum ? "Nº " + String(qrInfo.studentNum).padStart(2, "0") : "Não lido"} | Âncoras: ${anchorMode} | Corte: ${Math.round(cutoff)}`;
 
         document.getElementById("omrDetailsTbody").innerHTML = details.map((d) =>
           `<tr><td><strong>${String(d.q).padStart(2, "0")}</strong></td><td>${d.readAns}</td><td>${d.expected}</td><td class="${d.statusClass}">${d.statusLabel}</td></tr>`
@@ -1232,7 +1291,7 @@
         });
 
         const tagAuto = isAuto ? "Auto-registrado • " : "";
-        showStatus(camStatus, `${tagAuto}Leitura concluída (${usedAnchors ? "perspectiva corrigida por âncoras" : "modo fallback"}).`);
+        showStatus(camStatus, `${tagAuto}Leitura concluída (${anchorMode}).`);
         src.delete(); dst.delete(); gray.delete();
       } else {
         showStatus(camStatus, "Aguarde o OpenCV.js terminar de carregar para processar as bolinhas.", true);
