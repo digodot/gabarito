@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leitor OMR — Contornos + Validação (PWA)</title>
+  <title>Leitor OMR — Contornos + 6 Âncoras Compactas (PWA)</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1d4ed8" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -178,7 +178,7 @@
   <div class="container">
     <header>
       <h1>Leitor de Cartão-Resposta (OMR)</h1>
-      <p>Detecção por Contornos + Validação por Clique • Passos 1 a 6 (PWA)</p>
+      <p>Detecção por Contornos + 6 Âncoras Compactas • Passos 1 a 6 (PWA)</p>
     </header>
 
     <div class="tabs">
@@ -653,7 +653,7 @@
         const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
         const letters = ["A", "B", "C", "D", "E"].slice(0, altCount);
         const entries = buildQuestionEntries(qCount, useSubjects);
-        const gridTop = 74, gridBottom = 276, gridLeft = 20, gridRight = 190, anchorSize = 6.5;
+        const gridTop = 74, gridBottom = 276, gridLeft = 18, gridRight = 192, anchorSize = 4.2;
         const cols = colsSetting === "auto" ? (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4))) : parseInt(colsSetting, 10);
         const rowsPerCol = Math.ceil(entries.length / cols);
         const colWidth = (gridRight - gridLeft) / cols;
@@ -682,8 +682,9 @@
           doc.text("INSTRUÇÕES: Preencha totalmente a bolinha com caneta preta ou azul escura.", 105, 67, { align: "center" });
           doc.setTextColor(0, 0, 0);
 
-          const anchorYs = [gridTop + 1, (gridTop + gridBottom) / 2 - anchorSize / 2, gridBottom - anchorSize];
-          const anchorXs = [gridLeft - 7, gridRight + 0.5];
+          // 6 âncoras compactas e coladas ao perímetro da grade
+          const anchorYs = [gridTop + 4, (gridTop + gridBottom) / 2 - anchorSize / 2, gridBottom - anchorSize - 2];
+          const anchorXs = [gridLeft - 5.2, gridRight + 1.0];
           doc.setFillColor(0, 0, 0);
           for (const ay of anchorYs) {
             for (const ax of anchorXs) {
@@ -718,7 +719,7 @@
           }
         }
         doc.save(`cartoes_${examId}_${qCount}q.pdf`);
-        showStatus(pdfStatus, `PDF gerado com sucesso! (${students.length} página(s) A4).`);
+        showStatus(pdfStatus, `PDF gerado com sucesso! (${students.length} página(s) A4, 6 âncoras compactas).`);
       } catch (err) { showStatus(pdfStatus, "Erro ao gerar PDF: " + err.message, true); }
       finally { btnGeneratePdf.disabled = false; }
     });
@@ -862,8 +863,8 @@
       cv.findContours(thresh, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
 
       const candidates = [];
-      const minArea = (srcMat.rows * srcMat.cols) * 0.00012;
-      const maxArea = (srcMat.rows * srcMat.cols) * 0.03;
+      const minArea = (srcMat.rows * srcMat.cols) * 0.00005;
+      const maxArea = (srcMat.rows * srcMat.cols) * 0.025;
 
       for (let i = 0; i < contours.size(); i++) {
         const cnt = contours.get(i);
@@ -871,7 +872,7 @@
         if (area < minArea || area > maxArea) continue;
         const rect = cv.boundingRect(cnt);
         const ratio = rect.width / rect.height;
-        if (ratio > 0.65 && ratio < 1.55 && area / (rect.width * rect.height) > 0.48) {
+        if (ratio > 0.65 && ratio < 1.55 && area / (rect.width * rect.height) > 0.45) {
           candidates.push({ cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2 });
         }
       }
@@ -1021,7 +1022,6 @@
       return parseQrPayload(jsQR(cropData.data, cropData.width, cropData.height, { inversionAttempts: "attemptBoth" })?.data);
     }
 
-    // Detecção de bolinhas por contornos + agrupamento em linhas e colunas
     function detectBubblesByContours(grayMat, qCount, altCount) {
       const blur = new cv.Mat(), thresh = new cv.Mat(), contours = new cv.MatVector(), hierarchy = new cv.Mat();
       cv.GaussianBlur(grayMat, blur, new cv.Size(5, 5), 0);
@@ -1046,32 +1046,24 @@
         const cx = rect.x + rect.width / 2;
         const cy = rect.y + rect.height / 2;
         const r = Math.max(4, Math.min(rect.width, rect.height) * 0.45);
-
-        // Ignora duplicatas muito próximas
         if (bubbles.some((b) => Math.hypot(b.cx - cx, b.cy - cy) < r * 0.8)) continue;
 
-        // Densidade de preenchimento interno relativa ao anel externo
         const x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r));
         const x1 = Math.min(grayMat.cols - 1, Math.ceil(cx + r)), y1 = Math.min(grayMat.rows - 1, Math.ceil(cy + r));
-        let innerDark = 0, innerTotal = 0, outerSum = 0, outerTotal = 0;
+        let innerDark = 0, innerTotal = 0;
         const data = grayMat.data;
         for (let y = y0; y <= y1; y++) {
           for (let x = x0; x <= x1; x++) {
             const d = Math.hypot(x - cx, y - cy);
-            const v = data[y * grayMat.cols + x];
-            if (d <= r * 0.65) { innerTotal++; if (v < 140) innerDark++; }
-            else if (d <= r * 1.15) { outerSum += v; outerTotal++; }
+            if (d <= r * 0.65) { innerTotal++; if (data[y * grayMat.cols + x] < 140) innerDark++; }
           }
         }
         const innerRatio = innerTotal ? innerDark / innerTotal : 0;
-        const outerAvg = outerTotal ? outerSum / outerTotal : 220;
-        bubbles.push({ cx, cy, r, innerRatio, outerAvg });
+        bubbles.push({ cx, cy, r, innerRatio });
       }
       blur.delete(); thresh.delete(); contours.delete(); hierarchy.delete();
-
       if (bubbles.length < qCount * Math.min(3, altCount)) return null;
 
-      // Agrupa por linhas (Y)
       bubbles.sort((a, b) => a.cy - b.cy);
       const rowTol = Math.max(10, (bubbles[0]?.r || 12) * 1.1);
       const rows = [];
@@ -1085,12 +1077,10 @@
         }
       }
 
-      // Divide linhas em grupos de alternativas (ex.: 5 bolinhas por questão)
       const questionRows = [];
       for (const row of rows) {
         row.items.sort((a, b) => a.cx - b.cx);
         if (row.items.length >= altCount) {
-          // Quebra se houver salto grande em X (colunas lado a lado)
           let chunk = [row.items[0]];
           for (let i = 1; i < row.items.length; i++) {
             const gap = row.items[i].cx - row.items[i - 1].cx;
@@ -1105,16 +1095,13 @@
           if (chunk.length >= altCount) questionRows.push({ meanY: row.meanY, items: chunk.slice(0, altCount) });
         }
       }
-
       if (questionRows.length < qCount) return null;
 
-      // Ordena por coluna (X) e depois por linha (Y) para respeitar colunas do cartão
       const xCoords = questionRows.map((r) => r.items[0].cx);
       const minX = Math.min(...xCoords), maxX = Math.max(...xCoords);
       const colSpan = Math.max(1, (maxX - minX) / Math.max(1, Math.ceil(questionRows.length / Math.ceil(qCount / 2))));
       questionRows.forEach((r) => { r.colBucket = Math.floor((r.items[0].cx - minX) / Math.max(90, colSpan)); });
       questionRows.sort((a, b) => (a.colBucket - b.colBucket) || (a.meanY - b.meanY));
-
       return questionRows.slice(0, qCount);
     }
 
@@ -1169,24 +1156,17 @@
         for (let q = 1; q <= qCount; q++) {
           const row = detectedRows[q - 1];
           const marked = [];
-          row.items.forEach((b, aIdx) => {
-            if (b.innerRatio >= threshold) marked.push(letters[aIdx]);
-          });
+          row.items.forEach((b, aIdx) => { if (b.innerRatio >= threshold) marked.push(letters[aIdx]); });
           const readAns = marked.length === 1 ? marked[0] : (marked.length > 1 ? "DUPLA" : "-");
           const expected = official[q] || null;
           const { statusLabel, statusClass } = classifyAnswer(readAns, expected);
 
           row.items.forEach((b, aIdx) => {
-            const letter = letters[aIdx];
-            if (marked.includes(letter)) {
-              ctxOut.beginPath();
-              ctxOut.arc(b.cx, b.cy, b.r + 3, 0, Math.PI * 2);
-              ctxOut.lineWidth = 3;
-              ctxOut.strokeStyle = statusClass === "tag-ok" ? "#16a34a" : "#dc2626";
-              ctxOut.stroke();
+            if (marked.includes(letters[aIdx])) {
+              ctxOut.beginPath(); ctxOut.arc(b.cx, b.cy, b.r + 3, 0, Math.PI * 2);
+              ctxOut.lineWidth = 3; ctxOut.strokeStyle = statusClass === "tag-ok" ? "#16a34a" : "#dc2626"; ctxOut.stroke();
             }
           });
-
           details.push({ q, readAns, expected: expected || "-", statusLabel, statusClass });
         }
       } else {
@@ -1217,12 +1197,7 @@
       const cycle = ["-", ...letters, "DUPLA"];
       const item = activeReading.details.find((d) => d.q === qNum);
       if (!item) return;
-      const next = cycle[(cycle.indexOf(item.readAns) + 1) % cycle.length];
-      item.readAns = next;
-      const expected = item.expected === "-" ? null : item.expected;
-      const cls = classifyAnswer(next, expected);
-      item.statusLabel = cls.statusLabel;
-      item.statusClass = cls.statusClass;
+      item.readAns = cycle[(cycle.indexOf(item.readAns) + 1) % cycle.length];
       renderActiveReadingAndSyncTurma(false, "Editado manualmente");
     }
 
@@ -1235,8 +1210,7 @@
         const expected = official[d.q] || null;
         d.expected = expected || "-";
         const cls = classifyAnswer(d.readAns, expected);
-        d.statusLabel = cls.statusLabel;
-        d.statusClass = cls.statusClass;
+        d.statusLabel = cls.statusLabel; d.statusClass = cls.statusClass;
         if (expected && expected !== "*") {
           gradedCount++;
           if (d.readAns === expected) hits++;
@@ -1265,13 +1239,8 @@
       document.getElementById("omrResultCard").style.display = "block";
 
       recordOmrResult({
-        examId: activeReading.examId,
-        studentNum: activeReading.studentNum,
-        score,
-        hits,
-        gradedCount,
-        details: activeReading.details,
-        qCount: activeReading.qCount
+        examId: activeReading.examId, studentNum: activeReading.studentNum, score,
+        hits, gradedCount, details: activeReading.details, qCount: activeReading.qCount
       });
 
       const tagAuto = isAuto ? "Auto-registrado • " : "";
@@ -1304,21 +1273,14 @@
 
     function recordOmrResult({ examId, studentNum, score, hits, gradedCount, details, qCount }) {
       const record = {
-        examId: examId || "PRV-001",
-        studentNum: studentNum || "",
-        studentName: findStudentName(studentNum),
-        score,
+        examId: examId || "PRV-001", studentNum: studentNum || "",
+        studentName: findStudentName(studentNum), score,
         hitsText: gradedCount > 0 ? `${hits}/${gradedCount}` : "-",
         subjectSummary: computeSubjectSummary(details, qCount),
         updatedAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
       };
-
-      const idx = classResults.findIndex(
-        (r) => r.examId === record.examId && String(r.studentNum) === String(record.studentNum) && record.studentNum !== ""
-      );
-      if (idx >= 0) classResults[idx] = record;
-      else classResults.push(record);
-
+      const idx = classResults.findIndex((r) => r.examId === record.examId && String(r.studentNum) === String(record.studentNum) && record.studentNum !== "");
+      if (idx >= 0) classResults[idx] = record; else classResults.push(record);
       classResults.sort((a, b) => (Number(a.studentNum) || 999) - (Number(b.studentNum) || 999));
       localStorage.setItem(STORAGE_RESULTS, JSON.stringify(classResults));
       renderClassResults();
@@ -1334,12 +1296,8 @@
       tbody.innerHTML = classResults.map((r, i) => `
         <tr>
           <td><strong>${r.studentNum ? String(r.studentNum).padStart(2, "0") : "-"}</strong></td>
-          <td>${r.studentName}</td>
-          <td>${r.examId}</td>
-          <td><strong>${r.score}</strong></td>
-          <td>${r.hitsText}</td>
-          <td>${r.subjectSummary}</td>
-          <td>${r.updatedAt}</td>
+          <td>${r.studentName}</td><td>${r.examId}</td><td><strong>${r.score}</strong></td>
+          <td>${r.hitsText}</td><td>${r.subjectSummary}</td><td>${r.updatedAt}</td>
           <td><button type="button" class="btn btn-danger" style="padding:5px 9px;font-size:0.78rem;" onclick="removeClassResult(${i})">Remover</button></td>
         </tr>
       `).join("");
@@ -1352,51 +1310,30 @@
     }
 
     document.getElementById("btnClearClassResults").addEventListener("click", () => {
-      classResults = [];
-      localStorage.removeItem(STORAGE_RESULTS);
-      renderClassResults();
+      classResults = []; localStorage.removeItem(STORAGE_RESULTS); renderClassResults();
     });
 
     document.getElementById("btnExportClassXlsx").addEventListener("click", () => {
       if (!classResults.length) return;
-      const rows = classResults.map((r) => ({
-        Numero: r.studentNum, Aluno: r.studentName, Prova: r.examId,
-        Nota: r.score, Acertos: r.hitsText, Disciplinas: r.subjectSummary, Hora: r.updatedAt
-      }));
+      const rows = classResults.map((r) => ({ Numero: r.studentNum, Aluno: r.studentName, Prova: r.examId, Nota: r.score, Acertos: r.hitsText, Disciplinas: r.subjectSummary, Hora: r.updatedAt }));
       const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Resultados");
-      XLSX.writeFile(wb, "resultados_turma.xlsx");
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Resultados"); XLSX.writeFile(wb, "resultados_turma.xlsx");
     });
 
     document.getElementById("btnExportClassCsv").addEventListener("click", () => {
       if (!classResults.length) return;
       const header = ["Numero", "Aluno", "Prova", "Nota", "Acertos", "Disciplinas", "Hora"];
-      const lines = [
-        header.join(";"),
-        ...classResults.map((r) =>
-          [r.studentNum, r.studentName, r.examId, r.score, r.hitsText, r.subjectSummary, r.updatedAt]
-            .map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")
-        )
-      ];
+      const lines = [header.join(";"), ...classResults.map((r) => [r.studentNum, r.studentName, r.examId, r.score, r.hitsText, r.subjectSummary, r.updatedAt].map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";"))];
       const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = "resultados_turma.csv"; a.click(); URL.revokeObjectURL(url);
+      const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "resultados_turma.csv"; a.click(); URL.revokeObjectURL(url);
     });
 
     // ==================== PASSO 6: PWA ====================
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
-      });
+      window.addEventListener("load", () => { navigator.serviceWorker.register("./sw.js").catch(() => {}); });
     }
 
-    renderSubjects();
-    renderSavedKeysChips();
-    renderAnswerKeyEditor();
-    refreshOmrExamSelect();
-    renderClassResults();
+    renderSubjects(); renderSavedKeysChips(); renderAnswerKeyEditor(); refreshOmrExamSelect(); renderClassResults();
   </script>
 </body>
 </html>
