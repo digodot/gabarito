@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leitor OMR — Passos 1 a 6 (PWA • 6 Âncoras)</title>
+  <title>Leitor OMR — Contornos + Validação (PWA)</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1d4ed8" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -93,7 +93,7 @@
     .status { margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: 0.9rem; display: none; }
     .status.ok { display: block; background: #dcfce7; color: var(--success); border: 1px solid #86efac; }
     .status.err { display: block; background: #fee2e2; color: var(--danger); border: 1px solid #fca5a5; }
-    .table-wrap { max-height: 260px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 14px; }
+    .table-wrap { max-height: 300px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 14px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
     th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
     th { background: #f8fafc; position: sticky; top: 0; }
@@ -167,13 +167,18 @@
     .tag-ok { color: var(--success); font-weight: 700; }
     .tag-err { color: var(--danger); font-weight: 700; }
     .tag-warn { color: var(--warn); font-weight: 700; }
+    .cycle-btn {
+      padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: #fff; font-weight: 700; cursor: pointer; font-size: 0.85rem;
+    }
+    .cycle-btn:hover { background: #e2e8f0; }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
       <h1>Leitor de Cartão-Resposta (OMR)</h1>
-      <p>Passo 1 (PDF • 6 Âncoras) • Passo 2 (Gabarito) • Passo 3 (Câmera) • Passo 4 (Leitura) • Passo 5 (Turma) • Passo 6 (PWA)</p>
+      <p>Detecção por Contornos + Validação por Clique • Passos 1 a 6 (PWA)</p>
     </header>
 
     <div class="tabs">
@@ -319,7 +324,7 @@
     <!-- ==================== PASSO 3, 4 & 5 ==================== -->
     <div id="panel-step3" class="tab-panel">
       <div class="card">
-        <h2>3. Câmera e Autodetecção de Âncoras (6 Guias)</h2>
+        <h2>3. Câmera e Autodetecção de Âncoras</h2>
         <p class="hint" id="cvStatusText">Carregando OpenCV.js...</p>
 
         <div class="camera-wrap">
@@ -330,7 +335,7 @@
               <div class="corner tl"></div><div class="corner tr"></div>
               <div class="corner bl"></div><div class="corner br"></div>
             </div>
-            <div class="guide-label">Alinhe os 6 quadrados pretos junto à grade — trava e registra automaticamente</div>
+            <div class="guide-label">Preencha o quadro com a folha impressa (sem reflexo/tela)</div>
           </div>
         </div>
 
@@ -361,7 +366,7 @@
           </div>
           <div>
             <label for="omrThreshold">Sensibilidade de Marcação (% escuro)</label>
-            <input type="number" id="omrThreshold" min="15" max="75" value="35" />
+            <input type="number" id="omrThreshold" min="15" max="85" value="42" />
           </div>
         </div>
 
@@ -374,7 +379,8 @@
       </div>
 
       <div class="card" id="omrResultCard" style="display:none;">
-        <h2>4. Resultado Individual da Leitura Óptica</h2>
+        <h2>4. Resultado Individual &amp; Validação Manual</h2>
+        <p class="hint">Dica: clique no botão <strong>Lida</strong> de qualquer questão para corrigir manualmente antes de fechar a turma.</p>
         <div id="omrMetaInfo" class="hint"></div>
         <div class="kpi-grid">
           <div class="kpi"><strong id="kpiScore">-</strong><span>Nota (0–10)</span></div>
@@ -385,7 +391,7 @@
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Questão</th><th>Lida</th><th>Gabarito</th><th>Status</th></tr>
+              <tr><th>Questão</th><th>Lida (clique)</th><th>Gabarito</th><th>Status</th></tr>
             </thead>
             <tbody id="omrDetailsTbody"></tbody>
           </table>
@@ -432,7 +438,7 @@
     function onOpenCvReady() {
       opencvReady = true;
       const el = document.getElementById("cvStatusText");
-      if (el) el.textContent = "OpenCV.js pronto! Alinhe os 6 quadrados pretos ou envie uma foto.";
+      if (el) el.textContent = "OpenCV.js pronto! Detecção por contornos ativa.";
     }
 
     let students = [];
@@ -443,6 +449,14 @@
     ];
     let currentKeyAnswers = {};
     let classResults = JSON.parse(localStorage.getItem(STORAGE_RESULTS) || "[]");
+
+    let activeReading = {
+      examId: "PRV-001",
+      studentNum: null,
+      qCount: 30,
+      altCount: 5,
+      details: []
+    };
 
     document.getElementById("examDate").valueAsDate = new Date();
 
@@ -668,7 +682,6 @@
           doc.text("INSTRUÇÕES: Preencha totalmente a bolinha com caneta preta ou azul escura.", 105, 67, { align: "center" });
           doc.setTextColor(0, 0, 0);
 
-          // 6 âncoras próximas à grade (topo, meio e base em ambos os lados)
           const anchorYs = [gridTop + 1, (gridTop + gridBottom) / 2 - anchorSize / 2, gridBottom - anchorSize];
           const anchorXs = [gridLeft - 7, gridRight + 0.5];
           doc.setFillColor(0, 0, 0);
@@ -705,7 +718,7 @@
           }
         }
         doc.save(`cartoes_${examId}_${qCount}q.pdf`);
-        showStatus(pdfStatus, `PDF gerado com sucesso! (${students.length} página(s) A4, 6 âncoras).`);
+        showStatus(pdfStatus, `PDF gerado com sucesso! (${students.length} página(s) A4).`);
       } catch (err) { showStatus(pdfStatus, "Erro ao gerar PDF: " + err.message, true); }
       finally { btnGeneratePdf.disabled = false; }
     });
@@ -805,9 +818,9 @@
     document.getElementById("keyNumQuestions").addEventListener("change", renderAnswerKeyEditor);
     document.getElementById("keyNumAlternatives").addEventListener("change", renderAnswerKeyEditor);
 
-    // ==================== PASSO 3 & 4: CÂMERA + 6 ÂNCORAS + LIVE OMR ====================
+    // ==================== PASSO 3 & 4: CÂMERA + CONTORNOS ====================
     let camStream = null, torchOn = false;
-    let liveDetectTimer = null, smoothedAnchors = null, stableFrames = 0;
+    let liveDetectTimer = null, smoothedCorners = null, stableFrames = 0;
     let lastAutoKey = "", autoCooldownUntil = 0, resumeTrackTimer = null;
 
     const cameraVideo = document.getElementById("cameraVideo");
@@ -825,7 +838,7 @@
     function stopLiveAnchorTracking() {
       if (liveDetectTimer) { clearInterval(liveDetectTimer); liveDetectTimer = null; }
       if (resumeTrackTimer) { clearTimeout(resumeTrackTimer); resumeTrackTimer = null; }
-      smoothedAnchors = null;
+      smoothedCorners = null;
       stableFrames = 0;
       const overlay = document.getElementById("liveOverlayCanvas");
       if (overlay) overlay.getContext("2d").clearRect(0, 0, overlay.width, overlay.height);
@@ -841,23 +854,7 @@
       return true;
     }
 
-    function groupAnchorsByBand(anchors, imgHeight) {
-      const bands = { top: [], mid: [], bot: [] };
-      for (const a of anchors) {
-        const r = a.cy / imgHeight;
-        if (r < 0.42) bands.top.push(a);
-        else if (r < 0.72) bands.mid.push(a);
-        else bands.bot.push(a);
-      }
-      const pickLR = (arr) => {
-        if (!arr.length) return null;
-        const s = [...arr].sort((p, q) => p.cx - q.cx);
-        return { left: s[0], right: s[s.length - 1] };
-      };
-      return { top: pickLR(bands.top), mid: pickLR(bands.mid), bot: pickLR(bands.bot) };
-    }
-
-    function detectAnchorGrid(srcMat) {
+    function detectFourCorners(srcMat) {
       const gray = new cv.Mat(), blur = new cv.Mat(), thresh = new cv.Mat(), contours = new cv.MatVector(), hierarchy = new cv.Mat();
       cv.cvtColor(srcMat, gray, cv.COLOR_RGBA2GRAY);
       cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
@@ -866,7 +863,7 @@
 
       const candidates = [];
       const minArea = (srcMat.rows * srcMat.cols) * 0.00012;
-      const maxArea = (srcMat.rows * srcMat.cols) * 0.025;
+      const maxArea = (srcMat.rows * srcMat.cols) * 0.03;
 
       for (let i = 0; i < contours.size(); i++) {
         const cnt = contours.get(i);
@@ -874,14 +871,10 @@
         if (area < minArea || area > maxArea) continue;
         const rect = cv.boundingRect(cnt);
         const ratio = rect.width / rect.height;
-        if (ratio > 0.65 && ratio < 1.55) {
-          const fill = area / (rect.width * rect.height);
-          if (fill > 0.48) {
-            candidates.push({ cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2, area });
-          }
+        if (ratio > 0.65 && ratio < 1.55 && area / (rect.width * rect.height) > 0.48) {
+          candidates.push({ cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2 });
         }
       }
-
       gray.delete(); blur.delete(); thresh.delete(); contours.delete(); hierarchy.delete();
       if (candidates.length < 4) return null;
 
@@ -892,15 +885,7 @@
         if (p.cy - p.cx > bl.cy - bl.cx) bl = p;
         if (p.cx + p.cy > br.cx + br.cy) br = p;
       }
-
-      const bands = groupAnchorsByBand(candidates, srcMat.rows);
-      const hasSix = Boolean(bands.top && bands.mid && bands.bot);
-
-      const ordered = hasSix
-        ? [bands.top.left, bands.top.right, bands.mid.left, bands.mid.right, bands.bot.left, bands.bot.right]
-        : [tl, tr, bl, br];
-
-      return { mode: hasSix ? "6-band" : "4-corner", anchors: ordered, bands };
+      return [tl, tr, bl, br];
     }
 
     function startLiveAnchorTracking() {
@@ -912,67 +897,30 @@
 
       liveDetectTimer = setInterval(() => {
         if (!camStream || !opencvReady || !cameraVideo.videoWidth) return;
-
         const scale = 480 / cameraVideo.videoWidth;
-        work.width = 480;
-        work.height = Math.round(cameraVideo.videoHeight * scale);
+        work.width = 480; work.height = Math.round(cameraVideo.videoHeight * scale);
         wctx.drawImage(cameraVideo, 0, 0, work.width, work.height);
 
         overlay.width = overlay.clientWidth || work.width;
         overlay.height = overlay.clientHeight || work.height;
         ctx.clearRect(0, 0, overlay.width, overlay.height);
 
-        let src, gridInfo;
-        try {
-          src = cv.imread(work);
-          gridInfo = detectAnchorGrid(src);
-        } finally {
-          if (src) src.delete();
-        }
+        let src, corners;
+        try { src = cv.imread(work); corners = detectFourCorners(src); }
+        finally { if (src) src.delete(); }
 
-        if (!gridInfo) {
-          stableFrames = 0;
-          smoothedAnchors = null;
-          return;
-        }
+        if (!corners) { stableFrames = 0; smoothedCorners = null; return; }
 
-        const sx = overlay.width / work.width;
-        const sy = overlay.height / work.height;
-        const pts = gridInfo.anchors.map((p) => ({ x: p.cx * sx, y: p.cy * sy }));
+        const sx = overlay.width / work.width, sy = overlay.height / work.height;
+        const pts = corners.map((p) => ({ x: p.cx * sx, y: p.cy * sy }));
+        smoothedCorners = !smoothedCorners
+          ? pts
+          : pts.map((p, i) => ({ x: smoothedCorners[i].x * 0.65 + p.x * 0.35, y: smoothedCorners[i].y * 0.65 + p.y * 0.35 }));
 
-        if (!smoothedAnchors || smoothedAnchors.length !== pts.length) {
-          smoothedAnchors = pts;
-        } else {
-          const alpha = 0.35;
-          smoothedAnchors = pts.map((p, i) => ({
-            x: smoothedAnchors[i].x * (1 - alpha) + p.x * alpha,
-            y: smoothedAnchors[i].y * (1 - alpha) + p.y * alpha
-          }));
-        }
-
+        const [tl, tr, bl, br] = smoothedCorners;
         ctx.save();
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "#22c55e";
-        ctx.beginPath();
-        if (smoothedAnchors.length === 6) {
-          const [tl, tr, ml, mr, bl, br] = smoothedAnchors;
-          ctx.moveTo(tl.x, tl.y); ctx.lineTo(tr.x, tr.y);
-          ctx.lineTo(mr.x, mr.y); ctx.lineTo(br.x, br.y);
-          ctx.lineTo(bl.x, bl.y); ctx.lineTo(ml.x, ml.y);
-          ctx.closePath();
-        } else {
-          const [tl, tr, bl, br] = smoothedAnchors;
-          ctx.moveTo(tl.x, tl.y); ctx.lineTo(tr.x, tr.y);
-          ctx.lineTo(br.x, br.y); ctx.lineTo(bl.x, bl.y);
-          ctx.closePath();
-        }
-        ctx.stroke();
-
-        smoothedAnchors.forEach((c) => {
-          ctx.fillStyle = "rgba(34, 197, 94, 0.25)";
-          ctx.beginPath(); ctx.arc(c.x, c.y, 12, 0, Math.PI * 2);
-          ctx.fill(); ctx.stroke();
-        });
+        ctx.lineWidth = 3; ctx.strokeStyle = "#22c55e";
+        ctx.beginPath(); ctx.moveTo(tl.x, tl.y); ctx.lineTo(tr.x, tr.y); ctx.lineTo(br.x, br.y); ctx.lineTo(bl.x, bl.y); ctx.closePath(); ctx.stroke();
         ctx.restore();
 
         stableFrames++;
@@ -986,26 +934,18 @@
 
     function captureAndProcess(isAuto = false) {
       if (!cameraVideo.videoWidth) return;
-      capturedCanvas.width = cameraVideo.videoWidth;
-      capturedCanvas.height = cameraVideo.videoHeight;
+      capturedCanvas.width = cameraVideo.videoWidth; capturedCanvas.height = cameraVideo.videoHeight;
       capturedCanvas.getContext("2d").drawImage(cameraVideo, 0, 0);
       capturedCanvas.style.display = "block";
-      btnRotatePhoto.disabled = false;
-      btnRunOmr.disabled = false;
+      btnRotatePhoto.disabled = false; btnRunOmr.disabled = false;
 
       const qrPreview = decodeQrFromCanvas(capturedCanvas);
       if (isAuto && !canAutoRegister(qrPreview)) {
-        if (camStream && chkAutoCapture.checked) {
-          resumeTrackTimer = setTimeout(startLiveAnchorTracking, 1200);
-        }
+        if (camStream && chkAutoCapture.checked) resumeTrackTimer = setTimeout(startLiveAnchorTracking, 1200);
         return;
       }
-
       runOmrPipeline(isAuto);
-
-      if (isAuto && camStream && chkAutoCapture.checked) {
-        resumeTrackTimer = setTimeout(startLiveAnchorTracking, 2500);
-      }
+      if (isAuto && camStream && chkAutoCapture.checked) resumeTrackTimer = setTimeout(startLiveAnchorTracking, 2500);
     }
 
     btnStartCam.addEventListener("click", async () => {
@@ -1016,7 +956,7 @@
         const caps = camStream.getVideoTracks()[0].getCapabilities?.() || {};
         if (caps.torch) btnTorch.style.display = "inline-flex";
         startLiveAnchorTracking();
-        showStatus(camStatus, "Câmera ativa! Auto-registro em andamento...");
+        showStatus(camStatus, "Câmera ativa!");
       } catch (err) { showStatus(camStatus, "Erro ao abrir câmera: " + err.message, true); }
     });
 
@@ -1028,10 +968,7 @@
       catch (_) { showStatus(camStatus, "Lanterna não suportada.", true); }
     });
 
-    btnCapture.addEventListener("click", () => {
-      stopLiveAnchorTracking();
-      captureAndProcess(false);
-    });
+    btnCapture.addEventListener("click", () => { stopLiveAnchorTracking(); captureAndProcess(false); });
 
     document.getElementById("uploadPhotoInput").addEventListener("change", (e) => {
       const file = e.target.files[0]; if (!file) return;
@@ -1065,83 +1002,120 @@
       if (!rawText) return null;
       const parts = rawText.split("|");
       if (parts.length < 4) return null;
-      return {
-        examId: parts[0].toUpperCase(),
-        studentNum: parseInt(parts[1], 10) || null,
-        qCount: parseInt(parts[2], 10) || 30,
-        altCount: parseInt(parts[3], 10) || 5
-      };
+      return { examId: parts[0].toUpperCase(), studentNum: parseInt(parts[1], 10) || null, qCount: parseInt(parts[2], 10) || 30, altCount: parseInt(parts[3], 10) || 5 };
     }
 
     function decodeQrFromCanvas(canvas) {
       if (!window.jsQR || !canvas.width || !canvas.height) return null;
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
-
       const fullData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const fullCode = jsQR(fullData.data, fullData.width, fullData.height, { inversionAttempts: "attemptBoth" });
-      const parsedFull = parseQrPayload(fullCode?.data);
+      const parsedFull = parseQrPayload(jsQR(fullData.data, fullData.width, fullData.height, { inversionAttempts: "attemptBoth" })?.data);
       if (parsedFull) return parsedFull;
 
-      const cropW = Math.floor(canvas.width * 0.42);
-      const cropH = Math.floor(canvas.height * 0.32);
-      const cropX = Math.max(0, canvas.width - cropW);
-      const cropY = 0;
-
+      const cropW = Math.floor(canvas.width * 0.45), cropH = Math.floor(canvas.height * 0.35);
       const tmp = document.createElement("canvas");
-      tmp.width = 640;
-      tmp.height = Math.max(240, Math.round((cropH / cropW) * 640));
+      tmp.width = 640; tmp.height = Math.max(240, Math.round((cropH / cropW) * 640));
       const tctx = tmp.getContext("2d", { willReadFrequently: true });
-      tctx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, tmp.width, tmp.height);
-
+      tctx.drawImage(canvas, Math.max(0, canvas.width - cropW), 0, cropW, cropH, 0, 0, tmp.width, tmp.height);
       const cropData = tctx.getImageData(0, 0, tmp.width, tmp.height);
-      const cropCode = jsQR(cropData.data, cropData.width, cropData.height, { inversionAttempts: "attemptBoth" });
-      const parsedCrop = parseQrPayload(cropCode?.data);
-      if (parsedCrop) return parsedCrop;
+      return parseQrPayload(jsQR(cropData.data, cropData.width, cropData.height, { inversionAttempts: "attemptBoth" })?.data);
+    }
 
-      const px = cropData.data;
-      for (let i = 0; i < px.length; i += 4) {
-        const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-        const v = lum < 145 ? 0 : 255;
-        px[i] = px[i + 1] = px[i + 2] = v;
+    // Detecção de bolinhas por contornos + agrupamento em linhas e colunas
+    function detectBubblesByContours(grayMat, qCount, altCount) {
+      const blur = new cv.Mat(), thresh = new cv.Mat(), contours = new cv.MatVector(), hierarchy = new cv.Mat();
+      cv.GaussianBlur(grayMat, blur, new cv.Size(5, 5), 0);
+      cv.adaptiveThreshold(blur, thresh, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 25, 8);
+      cv.findContours(thresh, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
+
+      const bubbles = [];
+      const minSide = Math.max(8, Math.min(grayMat.cols, grayMat.rows) * 0.011);
+      const maxSide = Math.min(grayMat.cols, grayMat.rows) * 0.055;
+
+      for (let i = 0; i < contours.size(); i++) {
+        const cnt = contours.get(i);
+        const area = cv.contourArea(cnt);
+        const rect = cv.boundingRect(cnt);
+        if (rect.width < minSide || rect.width > maxSide || rect.height < minSide || rect.height > maxSide) continue;
+        const aspect = rect.width / rect.height;
+        if (aspect < 0.72 || aspect > 1.38) continue;
+        const perim = cv.arcLength(cnt, true);
+        const circularity = perim > 0 ? (4 * Math.PI * area) / (perim * perim) : 0;
+        if (circularity < 0.58) continue;
+
+        const cx = rect.x + rect.width / 2;
+        const cy = rect.y + rect.height / 2;
+        const r = Math.max(4, Math.min(rect.width, rect.height) * 0.45);
+
+        // Ignora duplicatas muito próximas
+        if (bubbles.some((b) => Math.hypot(b.cx - cx, b.cy - cy) < r * 0.8)) continue;
+
+        // Densidade de preenchimento interno relativa ao anel externo
+        const x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r));
+        const x1 = Math.min(grayMat.cols - 1, Math.ceil(cx + r)), y1 = Math.min(grayMat.rows - 1, Math.ceil(cy + r));
+        let innerDark = 0, innerTotal = 0, outerSum = 0, outerTotal = 0;
+        const data = grayMat.data;
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) {
+            const d = Math.hypot(x - cx, y - cy);
+            const v = data[y * grayMat.cols + x];
+            if (d <= r * 0.65) { innerTotal++; if (v < 140) innerDark++; }
+            else if (d <= r * 1.15) { outerSum += v; outerTotal++; }
+          }
+        }
+        const innerRatio = innerTotal ? innerDark / innerTotal : 0;
+        const outerAvg = outerTotal ? outerSum / outerTotal : 220;
+        bubbles.push({ cx, cy, r, innerRatio, outerAvg });
       }
-      tctx.putImageData(cropData, 0, 0);
-      const hiCode = jsQR(cropData.data, cropData.width, cropData.height, { inversionAttempts: "attemptBoth" });
-      return parseQrPayload(hiCode?.data);
-    }
+      blur.delete(); thresh.delete(); contours.delete(); hierarchy.delete();
 
-    function computeAdaptiveDarkCutoff(grayMat) {
-      const meanMat = new cv.Mat();
-      const stdMat = new cv.Mat();
-      cv.meanStdDev(grayMat, meanMat, stdMat);
-      const meanVal = meanMat.data[0] || 200;
-      meanMat.delete();
-      stdMat.delete();
-      return Math.max(85, Math.min(185, meanVal - 42));
-    }
+      if (bubbles.length < qCount * Math.min(3, altCount)) return null;
 
-    function bubbleDarkRatio(grayMat, cx, cy, r, cutoff) {
-      const x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r));
-      const x1 = Math.min(grayMat.cols - 1, Math.ceil(cx + r)), y1 = Math.min(grayMat.rows - 1, Math.ceil(cy + r));
-      let dark = 0, total = 0;
-      const data = grayMat.data;
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const dx = x - cx, dy = y - cy;
-          if (dx * dx + dy * dy <= r * r) { total++; if (data[y * grayMat.cols + x] < cutoff) dark++; }
+      // Agrupa por linhas (Y)
+      bubbles.sort((a, b) => a.cy - b.cy);
+      const rowTol = Math.max(10, (bubbles[0]?.r || 12) * 1.1);
+      const rows = [];
+      for (const b of bubbles) {
+        const lastRow = rows[rows.length - 1];
+        if (lastRow && Math.abs(lastRow.meanY - b.cy) <= rowTol) {
+          lastRow.items.push(b);
+          lastRow.meanY = lastRow.items.reduce((s, it) => s + it.cy, 0) / lastRow.items.length;
+        } else {
+          rows.push({ meanY: b.cy, items: [b] });
         }
       }
-      return total ? dark / total : 0;
-    }
 
-    function warpBand(srcMat, topL, topR, botL, botR, outX, outW, outY0, outY1) {
-      const bandH = outY1 - outY0;
-      const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [topL.cx, topL.cy, topR.cx, topR.cy, botL.cx, botL.cy, botR.cx, botR.cy]);
-      const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [outX, 0, outX + outW, 0, outX, bandH, outX + outW, bandH]);
-      const M = cv.getPerspectiveTransform(srcTri, dstTri);
-      const patch = new cv.Mat();
-      cv.warpPerspective(srcMat, patch, M, new cv.Size(outX + outW, bandH));
-      srcTri.delete(); dstTri.delete(); M.delete();
-      return patch;
+      // Divide linhas em grupos de alternativas (ex.: 5 bolinhas por questão)
+      const questionRows = [];
+      for (const row of rows) {
+        row.items.sort((a, b) => a.cx - b.cx);
+        if (row.items.length >= altCount) {
+          // Quebra se houver salto grande em X (colunas lado a lado)
+          let chunk = [row.items[0]];
+          for (let i = 1; i < row.items.length; i++) {
+            const gap = row.items[i].cx - row.items[i - 1].cx;
+            const medGap = Math.max(16, row.items[0].r * 3.2);
+            if (gap > medGap * 2.1 && chunk.length >= altCount) {
+              questionRows.push({ meanY: row.meanY, items: chunk.slice(0, altCount) });
+              chunk = [row.items[i]];
+            } else {
+              chunk.push(row.items[i]);
+            }
+          }
+          if (chunk.length >= altCount) questionRows.push({ meanY: row.meanY, items: chunk.slice(0, altCount) });
+        }
+      }
+
+      if (questionRows.length < qCount) return null;
+
+      // Ordena por coluna (X) e depois por linha (Y) para respeitar colunas do cartão
+      const xCoords = questionRows.map((r) => r.items[0].cx);
+      const minX = Math.min(...xCoords), maxX = Math.max(...xCoords);
+      const colSpan = Math.max(1, (maxX - minX) / Math.max(1, Math.ceil(questionRows.length / Math.ceil(qCount / 2))));
+      questionRows.forEach((r) => { r.colBucket = Math.floor((r.items[0].cx - minX) / Math.max(90, colSpan)); });
+      questionRows.sort((a, b) => (a.colBucket - b.colBucket) || (a.meanY - b.meanY));
+
+      return questionRows.slice(0, qCount);
     }
 
     function runOmrPipeline(isAuto = false) {
@@ -1154,148 +1128,154 @@
       const qCount = keyRec?.qCount || qrInfo?.qCount || lastExam?.qCount || 30;
       const altCount = keyRec?.altCount || qrInfo?.altCount || lastExam?.altCount || 5;
       const letters = ["A", "B", "C", "D", "E"].slice(0, altCount);
-      const useSubjects = Boolean(lastExam?.useSubjects && lastExam?.qCount === qCount);
-      const entries = buildQuestionEntries(qCount, useSubjects, lastExam?.subjects || subjects);
 
       const targetW = 1000, targetH = 1414;
       warpedCanvas.width = targetW; warpedCanvas.height = targetH;
       warpedCanvas.style.display = "block";
 
-      let anchorMode = "Fallback";
-      if (opencvReady && typeof cv !== "undefined") {
-        const src = cv.imread(capturedCanvas);
-        const gridInfo = detectAnchorGrid(src);
-        const dst = cv.Mat.zeros(targetH, targetW, src.type());
+      if (!opencvReady || typeof cv === "undefined") {
+        return showStatus(camStatus, "Aguarde o OpenCV.js terminar de carregar.", true);
+      }
 
-        const padX = 86, padTop = 262, padMid = 795, padBottom = 1320;
-        const gridW = targetW - padX * 2;
+      const src = cv.imread(capturedCanvas);
+      const dst = new cv.Mat();
+      const corners = detectFourCorners(src);
+      let modeLabel = "Redimensionado";
 
-        if (gridInfo && gridInfo.mode === "6-band" && gridInfo.bands.top && gridInfo.bands.mid && gridInfo.bands.bot) {
-          anchorMode = "6 âncoras (por faixa)";
-          const { top, mid, bot } = gridInfo.bands;
+      if (corners) {
+        modeLabel = "4 cantos";
+        const [tl, tr, bl, br] = corners;
+        const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [tl.cx, tl.cy, tr.cx, tr.cy, bl.cx, bl.cy, br.cx, br.cy]);
+        const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [40, 40, targetW - 40, 40, 40, targetH - 40, targetW - 40, targetH - 40]);
+        const M = cv.getPerspectiveTransform(srcTri, dstTri);
+        cv.warpPerspective(src, dst, M, new cv.Size(targetW, targetH));
+        srcTri.delete(); dstTri.delete(); M.delete();
+      } else {
+        cv.resize(src, dst, new cv.Size(targetW, targetH));
+      }
+      cv.imshow(warpedCanvas, dst);
 
-          const p1 = warpBand(src, top.left, top.right, mid.left, mid.right, padX, gridW, padTop, padMid);
-          const p2 = warpBand(src, mid.left, mid.right, bot.left, bot.right, padX, gridW, padMid, padBottom);
+      const gray = new cv.Mat();
+      cv.cvtColor(dst, gray, cv.COLOR_RGBA2GRAY);
 
-          const roi1 = dst.roi(new cv.Rect(padX, padTop, gridW, padMid - padTop));
-          const crop1 = p1.roi(new cv.Rect(padX, 0, gridW, padMid - padTop));
-          crop1.copyTo(roi1);
+      const threshold = (parseInt(document.getElementById("omrThreshold").value, 10) || 42) / 100;
+      const detectedRows = detectBubblesByContours(gray, qCount, altCount);
+      const official = keyRec?.answers || {};
+      const ctxOut = warpedCanvas.getContext("2d");
 
-          const roi2 = dst.roi(new cv.Rect(padX, padMid, gridW, padBottom - padMid));
-          const crop2 = p2.roi(new cv.Rect(padX, 0, gridW, padBottom - padMid));
-          crop2.copyTo(roi2);
-
-          roi1.delete(); crop1.delete(); p1.delete();
-          roi2.delete(); crop2.delete(); p2.delete();
-        } else if (gridInfo) {
-          anchorMode = "4 âncoras (global)";
-          const [tl, tr, bl, br] = gridInfo.anchors;
-          const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [tl.cx, tl.cy, tr.cx, tr.cy, bl.cx, bl.cy, br.cx, br.cy]);
-          const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [padX, padTop, targetW - padX, padTop, padX, padBottom, targetW - padX, padBottom]);
-          const M = cv.getPerspectiveTransform(srcTri, dstTri);
-          cv.warpPerspective(src, dst, M, new cv.Size(targetW, targetH));
-          srcTri.delete(); dstTri.delete(); M.delete();
-        } else {
-          cv.resize(src, dst, new cv.Size(targetW, targetH));
-        }
-
-        cv.imshow(warpedCanvas, dst);
-
-        const gray = new cv.Mat();
-        cv.cvtColor(dst, gray, cv.COLOR_RGBA2GRAY);
-        const cutoff = computeAdaptiveDarkCutoff(gray);
-
-        const colsSetting = lastExam?.colsSetting || "auto";
-        const cols = colsSetting === "auto" ? (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4))) : parseInt(colsSetting, 10);
-        const rowsPerCol = Math.ceil(entries.length / cols);
-        const rowSpacing = lastExam?.rowSpacing || 1;
-
-        const gridTopPx = 266, gridBottomPx = 1318, gridLeftPx = 86, gridRightPx = 914;
-        const colWidthPx = (gridRightPx - gridLeftPx) / cols;
-        const baseRowH = Math.min(38.5, (gridBottomPx - gridTopPx - 64) / Math.max(1, rowsPerCol));
-        const rowHPx = Math.min(45.5, baseRowH * rowSpacing);
-        const sampleRadius = cols >= 4 ? 8 : (cols === 3 ? 10 : 12);
-
-        const threshold = (parseInt(document.getElementById("omrThreshold").value, 10) || 35) / 100;
-        const ctxOut = warpedCanvas.getContext("2d");
-        const official = keyRec?.answers || {};
-
-        let hits = 0, wrong = 0, blank = 0, gradedCount = 0;
-        const details = [];
-
-        for (let idx = 0; idx < entries.length; idx++) {
-          const entry = entries[idx];
-          if (entry.type === "header") continue;
-
-          const colIdx = Math.floor(idx / rowsPerCol), rowIdx = idx % rowsPerCol;
-          const startX = gridLeftPx + colIdx * colWidthPx + 20;
-          const y = gridTopPx + 54 + rowIdx * rowHPx;
-          const bubbleStartX = startX + (cols >= 4 ? 31 : 44);
-          const bubbleStep = cols >= 4 ? 26.6 : (cols === 3 ? 35.2 : (cols === 2 ? 45.7 : 56.2));
-
+      const details = [];
+      if (detectedRows) {
+        modeLabel += " + contornos";
+        for (let q = 1; q <= qCount; q++) {
+          const row = detectedRows[q - 1];
           const marked = [];
-          const coords = [];
-          for (let a = 0; a < altCount; a++) {
-            const bx = bubbleStartX + a * bubbleStep;
-            coords.push(bx);
-            const ratio = bubbleDarkRatio(gray, bx, y, sampleRadius, cutoff);
-            if (ratio >= threshold) marked.push(letters[a]);
-          }
-
+          row.items.forEach((b, aIdx) => {
+            if (b.innerRatio >= threshold) marked.push(letters[aIdx]);
+          });
           const readAns = marked.length === 1 ? marked[0] : (marked.length > 1 ? "DUPLA" : "-");
-          const expected = official[entry.qNum] || null;
-          let statusLabel = "Sem gabarito", statusClass = "";
+          const expected = official[q] || null;
+          const { statusLabel, statusClass } = classifyAnswer(readAns, expected);
 
-          if (expected === "*") { statusLabel = "Anulada"; statusClass = "tag-warn"; }
-          else if (expected) {
-            gradedCount++;
-            if (readAns === expected) { hits++; statusLabel = "Correta"; statusClass = "tag-ok"; }
-            else if (readAns === "-") { blank++; statusLabel = "Em branco"; statusClass = "tag-warn"; }
-            else if (readAns === "DUPLA") { blank++; statusLabel = "Dupla"; statusClass = "tag-warn"; }
-            else { wrong++; statusLabel = "Incorreta"; statusClass = "tag-err"; }
-          }
-
-          marked.forEach((opt) => {
-            const aIdx = letters.indexOf(opt);
-            if (aIdx >= 0) {
-              ctxOut.beginPath(); ctxOut.arc(coords[aIdx], y, sampleRadius + 3, 0, Math.PI * 2);
-              ctxOut.lineWidth = 3; ctxOut.strokeStyle = statusClass === "tag-ok" ? "#16a34a" : "#dc2626"; ctxOut.stroke();
+          row.items.forEach((b, aIdx) => {
+            const letter = letters[aIdx];
+            if (marked.includes(letter)) {
+              ctxOut.beginPath();
+              ctxOut.arc(b.cx, b.cy, b.r + 3, 0, Math.PI * 2);
+              ctxOut.lineWidth = 3;
+              ctxOut.strokeStyle = statusClass === "tag-ok" ? "#16a34a" : "#dc2626";
+              ctxOut.stroke();
             }
           });
 
-          details.push({ q: entry.qNum, readAns, expected: expected || "-", statusLabel, statusClass });
+          details.push({ q, readAns, expected: expected || "-", statusLabel, statusClass });
         }
-
-        const score = gradedCount > 0 ? ((hits / gradedCount) * 10).toFixed(2) : "-";
-        document.getElementById("kpiScore").textContent = score;
-        document.getElementById("kpiHits").textContent = gradedCount > 0 ? hits : "-";
-        document.getElementById("kpiWrong").textContent = gradedCount > 0 ? wrong : "-";
-        document.getElementById("kpiBlank").textContent = gradedCount > 0 ? blank : "-";
-
-        document.getElementById("omrMetaInfo").textContent =
-          `Prova: ${selectedId || "N/A"} | Aluno (QR): ${qrInfo?.studentNum ? "Nº " + String(qrInfo.studentNum).padStart(2, "0") : "Não lido"} | Âncoras: ${anchorMode} | Corte: ${Math.round(cutoff)}`;
-
-        document.getElementById("omrDetailsTbody").innerHTML = details.map((d) =>
-          `<tr><td><strong>${String(d.q).padStart(2, "0")}</strong></td><td>${d.readAns}</td><td>${d.expected}</td><td class="${d.statusClass}">${d.statusLabel}</td></tr>`
-        ).join("");
-        document.getElementById("omrResultCard").style.display = "block";
-
-        recordOmrResult({
-          examId: selectedId,
-          studentNum: qrInfo?.studentNum || null,
-          score,
-          hits,
-          gradedCount,
-          details,
-          qCount
-        });
-
-        const tagAuto = isAuto ? "Auto-registrado • " : "";
-        showStatus(camStatus, `${tagAuto}Leitura concluída (${anchorMode}).`);
-        src.delete(); dst.delete(); gray.delete();
       } else {
-        showStatus(camStatus, "Aguarde o OpenCV.js terminar de carregar para processar as bolinhas.", true);
+        modeLabel += " (contornos insuficientes — revisão manual)";
+        for (let q = 1; q <= qCount; q++) {
+          const expected = official[q] || null;
+          const { statusLabel, statusClass } = classifyAnswer("-", expected);
+          details.push({ q, readAns: "-", expected: expected || "-", statusLabel, statusClass });
+        }
       }
+
+      activeReading = { examId: selectedId || "PRV-001", studentNum: qrInfo?.studentNum || null, qCount, altCount, details };
+      renderActiveReadingAndSyncTurma(isAuto, modeLabel);
+
+      src.delete(); dst.delete(); gray.delete();
+    }
+
+    function classifyAnswer(readAns, expected) {
+      if (expected === "*") return { statusLabel: "Anulada", statusClass: "tag-warn" };
+      if (!expected) return { statusLabel: "Sem gabarito", statusClass: "" };
+      if (readAns === expected) return { statusLabel: "Correta", statusClass: "tag-ok" };
+      if (readAns === "-" || readAns === "DUPLA") return { statusLabel: readAns === "DUPLA" ? "Dupla" : "Em branco", statusClass: "tag-warn" };
+      return { statusLabel: "Incorreta", statusClass: "tag-err" };
+    }
+
+    function cycleQuestionAnswer(qNum) {
+      const letters = ["A", "B", "C", "D", "E"].slice(0, activeReading.altCount);
+      const cycle = ["-", ...letters, "DUPLA"];
+      const item = activeReading.details.find((d) => d.q === qNum);
+      if (!item) return;
+      const next = cycle[(cycle.indexOf(item.readAns) + 1) % cycle.length];
+      item.readAns = next;
+      const expected = item.expected === "-" ? null : item.expected;
+      const cls = classifyAnswer(next, expected);
+      item.statusLabel = cls.statusLabel;
+      item.statusClass = cls.statusClass;
+      renderActiveReadingAndSyncTurma(false, "Editado manualmente");
+    }
+
+    function renderActiveReadingAndSyncTurma(isAuto, modeLabel) {
+      const savedKeys = loadSavedKeysMap();
+      const official = savedKeys[activeReading.examId]?.answers || {};
+      let hits = 0, wrong = 0, blank = 0, gradedCount = 0;
+
+      activeReading.details.forEach((d) => {
+        const expected = official[d.q] || null;
+        d.expected = expected || "-";
+        const cls = classifyAnswer(d.readAns, expected);
+        d.statusLabel = cls.statusLabel;
+        d.statusClass = cls.statusClass;
+        if (expected && expected !== "*") {
+          gradedCount++;
+          if (d.readAns === expected) hits++;
+          else if (d.readAns === "-" || d.readAns === "DUPLA") blank++;
+          else wrong++;
+        }
+      });
+
+      const score = gradedCount > 0 ? ((hits / gradedCount) * 10).toFixed(2) : "-";
+      document.getElementById("kpiScore").textContent = score;
+      document.getElementById("kpiHits").textContent = gradedCount > 0 ? hits : "-";
+      document.getElementById("kpiWrong").textContent = gradedCount > 0 ? wrong : "-";
+      document.getElementById("kpiBlank").textContent = gradedCount > 0 ? blank : "-";
+
+      document.getElementById("omrMetaInfo").textContent =
+        `Prova: ${activeReading.examId} | Aluno (QR): ${activeReading.studentNum ? "Nº " + String(activeReading.studentNum).padStart(2, "0") : "Não lido"} | Modo: ${modeLabel}`;
+
+      document.getElementById("omrDetailsTbody").innerHTML = activeReading.details.map((d) =>
+        `<tr>
+          <td><strong>${String(d.q).padStart(2, "0")}</strong></td>
+          <td><button type="button" class="cycle-btn" onclick="cycleQuestionAnswer(${d.q})">${d.readAns}</button></td>
+          <td>${d.expected}</td>
+          <td class="${d.statusClass}">${d.statusLabel}</td>
+        </tr>`
+      ).join("");
+      document.getElementById("omrResultCard").style.display = "block";
+
+      recordOmrResult({
+        examId: activeReading.examId,
+        studentNum: activeReading.studentNum,
+        score,
+        hits,
+        gradedCount,
+        details: activeReading.details,
+        qCount: activeReading.qCount
+      });
+
+      const tagAuto = isAuto ? "Auto-registrado • " : "";
+      showStatus(camStatus, `${tagAuto}Leitura concluída (${modeLabel}).`);
     }
 
     // ==================== PASSO 5: TURMA & EXPORTAÇÃO ====================
@@ -1307,9 +1287,7 @@
 
     function computeSubjectSummary(details, qCount) {
       const lastExam = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null");
-      if (!lastExam?.useSubjects || !Array.isArray(lastExam.subjects) || lastExam.qCount !== qCount) {
-        return "-";
-      }
+      if (!lastExam?.useSubjects || !Array.isArray(lastExam.subjects) || lastExam.qCount !== qCount) return "-";
       let ptr = 1;
       const parts = [];
       for (const subj of lastExam.subjects) {
@@ -1382,13 +1360,8 @@
     document.getElementById("btnExportClassXlsx").addEventListener("click", () => {
       if (!classResults.length) return;
       const rows = classResults.map((r) => ({
-        Numero: r.studentNum,
-        Aluno: r.studentName,
-        Prova: r.examId,
-        Nota: r.score,
-        Acertos: r.hitsText,
-        Disciplinas: r.subjectSummary,
-        Hora: r.updatedAt
+        Numero: r.studentNum, Aluno: r.studentName, Prova: r.examId,
+        Nota: r.score, Acertos: r.hitsText, Disciplinas: r.subjectSummary, Hora: r.updatedAt
       }));
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
@@ -1403,17 +1376,13 @@
         header.join(";"),
         ...classResults.map((r) =>
           [r.studentNum, r.studentName, r.examId, r.score, r.hitsText, r.subjectSummary, r.updatedAt]
-            .map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`)
-            .join(";")
+            .map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")
         )
       ];
       const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url;
-      a.download = "resultados_turma.csv";
-      a.click();
-      URL.revokeObjectURL(url);
+      a.href = url; a.download = "resultados_turma.csv"; a.click(); URL.revokeObjectURL(url);
     });
 
     // ==================== PASSO 6: PWA ====================
