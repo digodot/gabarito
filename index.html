@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leitor OMR — Contornos + Âncoras Dinâmicas (PWA)</title>
+  <title>Leitor OMR — Bip + Âncoras Entre Colunas (PWA)</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1d4ed8" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -178,7 +178,7 @@
   <div class="container">
     <header>
       <h1>Leitor de Cartão-Resposta (OMR)</h1>
-      <p>Detecção por Contornos + Âncoras Dinâmicas • Passos 1 a 6 (PWA)</p>
+      <p>Bip Sonoro + Âncoras Entre Colunas + Detecção Reforçada • Passos 1 a 6 (PWA)</p>
     </header>
 
     <div class="tabs">
@@ -348,6 +348,10 @@
             <input type="checkbox" id="chkAutoCapture" checked />
             Auto-registro
           </label>
+          <label class="inline-check">
+            <input type="checkbox" id="chkBeepSound" checked />
+            Som (bip)
+          </label>
         </div>
 
         <div class="row-actions" style="justify-content:center;">
@@ -438,7 +442,39 @@
     function onOpenCvReady() {
       opencvReady = true;
       const el = document.getElementById("cvStatusText");
-      if (el) el.textContent = "OpenCV.js pronto! Detecção por contornos ativa.";
+      if (el) el.textContent = "OpenCV.js pronto! Detecção de âncoras e contornos ativa.";
+    }
+
+    // Bip sonoro nativo via Web Audio API
+    let audioCtx = null;
+    function playBeep(type = "ok") {
+      if (!document.getElementById("chkBeepSound")?.checked) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+        if (type === "ok") {
+          [980, 1320].forEach((freq, i) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, now + i * 0.085);
+            gain.gain.setValueAtTime(0.14, now + i * 0.085);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.085 + 0.075);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(now + i * 0.085); osc.stop(now + i * 0.085 + 0.08);
+          });
+        } else {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(280, now);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          osc.start(now); osc.stop(now + 0.17);
+        }
+      } catch (_) {}
     }
 
     let students = [];
@@ -661,6 +697,21 @@
         const rowHeight = Math.min(9.4, baseRowHeight * rowSpacing);
         const bubbleRadius = (cols >= 4 ? 2.0 : (cols === 3 ? 2.3 : 2.7)) * bubbleScale;
 
+        // Âncoras dinâmicas + âncoras entre colunas
+        const firstY = gridTop + 11;
+        const lastY = firstY + Math.max(0, rowsPerCol - 1) * rowHeight;
+        const topAnchorY = firstY - bubbleRadius - 1.2;
+        const bottomAnchorY = lastY + bubbleRadius - anchorSize + 1.2;
+        const anchorPairs = qCount <= 15 ? 2 : (qCount <= 35 ? 4 : 5);
+        const anchorYs = Array.from({ length: anchorPairs }, (_, k) =>
+          anchorPairs === 1 ? topAnchorY : topAnchorY + ((bottomAnchorY - topAnchorY) * k) / (anchorPairs - 1)
+        );
+        const anchorXs = [gridLeft - anchorSize - 0.8];
+        for (let c = 1; c < cols; c++) {
+          anchorXs.push(gridLeft + c * colWidth - anchorSize / 2);
+        }
+        anchorXs.push(gridRight + 0.8);
+
         for (let i = 0; i < students.length; i++) {
           const student = students[i];
           if (i > 0) doc.addPage();
@@ -682,17 +733,7 @@
           doc.text("INSTRUÇÕES: Preencha totalmente a bolinha com caneta preta ou azul escura.", 105, 67, { align: "center" });
           doc.setTextColor(0, 0, 0);
 
-          // Âncoras dinâmicas e compactas alinhadas à altura real das colunas
-          const firstY = gridTop + 11;
-          const lastY = firstY + Math.max(0, rowsPerCol - 1) * rowHeight;
-          const topAnchorY = firstY - bubbleRadius - 1.2;
-          const bottomAnchorY = lastY + bubbleRadius - anchorSize + 1.2;
-          const anchorPairs = qCount <= 15 ? 2 : (qCount <= 35 ? 4 : 5);
-          const anchorYs = Array.from({ length: anchorPairs }, (_, k) =>
-            anchorPairs === 1 ? topAnchorY : topAnchorY + ((bottomAnchorY - topAnchorY) * k) / (anchorPairs - 1)
-          );
-          const anchorXs = [gridLeft - anchorSize - 0.8, gridRight + 0.8];
-
+          // Desenha todas as âncoras (bordas externas + divisores entre colunas)
           doc.setFillColor(0, 0, 0);
           for (const ay of anchorYs) {
             for (const ax of anchorXs) {
@@ -704,8 +745,8 @@
           for (let idx = 0; idx < entries.length; idx++) {
             const entry = entries[idx];
             const colIdx = Math.floor(idx / rowsPerCol), rowIdx = idx % rowsPerCol;
-            const startX = gridLeft + colIdx * colWidth + 4, y = gridTop + 11 + rowIdx * rowHeight;
-            const rowBoxW = colWidth - 7, rowBoxH = Math.min(6.6, rowHeight - 1.2);
+            const startX = gridLeft + colIdx * colWidth + 4.5, y = gridTop + 11 + rowIdx * rowHeight;
+            const rowBoxW = colWidth - 8, rowBoxH = Math.min(6.6, rowHeight - 1.2);
             if (entry.type === "header") {
               doc.setFillColor(203, 213, 225); doc.rect(startX - 1.5, y - 3.8, rowBoxW, Math.min(5.8, rowHeight - 1.0), "F");
               doc.setFont("helvetica", "bold"); doc.setFontSize(cols >= 3 ? 6.5 : 7.5); doc.setTextColor(15, 23, 42);
@@ -727,7 +768,7 @@
           }
         }
         doc.save(`cartoes_${examId}_${qCount}q.pdf`);
-        showStatus(pdfStatus, `PDF gerado com sucesso! (${students.length} página(s) A4, ${anchorPairs * 2} âncoras).`);
+        showStatus(pdfStatus, `PDF gerado com sucesso! (${students.length} página(s) A4, ${anchorYs.length * anchorXs.length} âncoras).`);
       } catch (err) { showStatus(pdfStatus, "Erro ao gerar PDF: " + err.message, true); }
       finally { btnGeneratePdf.disabled = false; }
     });
@@ -827,7 +868,7 @@
     document.getElementById("keyNumQuestions").addEventListener("change", renderAnswerKeyEditor);
     document.getElementById("keyNumAlternatives").addEventListener("change", renderAnswerKeyEditor);
 
-    // ==================== PASSO 3 & 4: CÂMERA + CONTORNOS ====================
+    // ==================== PASSO 3 & 4: CÂMERA + DETECÇÃO REFORMULADA ====================
     let camStream = null, torchOn = false;
     let liveDetectTimer = null, smoothedCorners = null, stableFrames = 0;
     let lastAutoKey = "", autoCooldownUntil = 0, resumeTrackTimer = null;
@@ -863,16 +904,22 @@
       return true;
     }
 
-    function detectFourCorners(srcMat) {
-      const gray = new cv.Mat(), blur = new cv.Mat(), thresh = new cv.Mat(), contours = new cv.MatVector(), hierarchy = new cv.Mat();
+    // Reformulado: morfologia + verificação de solidez escura + retorno dos pontos detectados
+    function detectAnchorsAndCorners(srcMat) {
+      const gray = new cv.Mat(), blur = new cv.Mat(), thresh = new cv.Mat(), morphed = new cv.Mat();
+      const kernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
+      const contours = new cv.MatVector(), hierarchy = new cv.Mat();
+
       cv.cvtColor(srcMat, gray, cv.COLOR_RGBA2GRAY);
       cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
-      cv.adaptiveThreshold(blur, thresh, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 25, 10);
-      cv.findContours(thresh, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+      cv.adaptiveThreshold(blur, thresh, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 29, 11);
+      cv.morphologyEx(thresh, morphed, cv.MORPH_CLOSE, kernel);
+      cv.findContours(morphed, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
 
       const candidates = [];
-      const minArea = (srcMat.rows * srcMat.cols) * 0.00004;
-      const maxArea = (srcMat.rows * srcMat.cols) * 0.025;
+      const imgArea = srcMat.rows * srcMat.cols;
+      const minArea = imgArea * 0.000045;
+      const maxArea = imgArea * 0.02;
 
       for (let i = 0; i < contours.size(); i++) {
         const cnt = contours.get(i);
@@ -880,11 +927,22 @@
         if (area < minArea || area > maxArea) continue;
         const rect = cv.boundingRect(cnt);
         const ratio = rect.width / rect.height;
-        if (ratio > 0.65 && ratio < 1.55 && area / (rect.width * rect.height) > 0.45) {
-          candidates.push({ cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2 });
-        }
+        if (ratio < 0.72 || ratio > 1.42) continue;
+        const extent = area / (rect.width * rect.height);
+        if (extent < 0.58) continue;
+
+        // Confirma que o interior é realmente escuro (evita quadrados vazados ou letras)
+        const roi = gray.roi(rect);
+        const meanGray = cv.mean(roi)[0];
+        roi.delete();
+        if (meanGray > 115) continue;
+
+        candidates.push({ cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2, area });
       }
-      gray.delete(); blur.delete(); thresh.delete(); contours.delete(); hierarchy.delete();
+
+      gray.delete(); blur.delete(); thresh.delete(); morphed.delete();
+      kernel.delete(); contours.delete(); hierarchy.delete();
+
       if (candidates.length < 4) return null;
 
       let tl = candidates[0], tr = candidates[0], bl = candidates[0], br = candidates[0];
@@ -894,7 +952,13 @@
         if (p.cy - p.cx > bl.cy - bl.cx) bl = p;
         if (p.cx + p.cy > br.cx + br.cy) br = p;
       }
-      return [tl, tr, bl, br];
+
+      // Garante que os 4 cantos formam uma área plausível (mínimo 12% do quadro)
+      const quadW = ((tr.cx - tl.cx) + (br.cx - bl.cx)) / 2;
+      const quadH = ((bl.cy - tl.cy) + (br.cy - tr.cy)) / 2;
+      if (quadW * quadH < imgArea * 0.12) return null;
+
+      return { corners: [tl, tr, bl, br], all: candidates };
     }
 
     function startLiveAnchorTracking() {
@@ -914,14 +978,25 @@
         overlay.height = overlay.clientHeight || work.height;
         ctx.clearRect(0, 0, overlay.width, overlay.height);
 
-        let src, corners;
-        try { src = cv.imread(work); corners = detectFourCorners(src); }
+        let src, res;
+        try { src = cv.imread(work); res = detectAnchorsAndCorners(src); }
         finally { if (src) src.delete(); }
 
-        if (!corners) { stableFrames = 0; smoothedCorners = null; return; }
+        if (!res) { stableFrames = 0; smoothedCorners = null; return; }
 
         const sx = overlay.width / work.width, sy = overlay.height / work.height;
-        const pts = corners.map((p) => ({ x: p.cx * sx, y: p.cy * sy }));
+
+        // Desenha ponto verde em cada âncora encontrada (inclusive entre colunas)
+        ctx.save();
+        ctx.fillStyle = "#22c55e";
+        for (const a of res.all) {
+          ctx.beginPath();
+          ctx.arc(a.cx * sx, a.cy * sy, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        const pts = res.corners.map((p) => ({ x: p.cx * sx, y: p.cy * sy }));
         smoothedCorners = !smoothedCorners
           ? pts
           : pts.map((p, i) => ({ x: smoothedCorners[i].x * 0.65 + p.x * 0.35, y: smoothedCorners[i].y * 0.65 + p.y * 0.35 }));
@@ -965,7 +1040,7 @@
         const caps = camStream.getVideoTracks()[0].getCapabilities?.() || {};
         if (caps.torch) btnTorch.style.display = "inline-flex";
         startLiveAnchorTracking();
-        showStatus(camStatus, "Câmera ativa!");
+        showStatus(camStatus, "Câmera ativa! Posicione o cartão até acenderem os pontos verdes.");
       } catch (err) { showStatus(camStatus, "Erro ao abrir câmera: " + err.message, true); }
     });
 
@@ -1134,12 +1209,12 @@
 
       const src = cv.imread(capturedCanvas);
       const dst = new cv.Mat();
-      const corners = detectFourCorners(src);
+      const anchorRes = detectAnchorsAndCorners(src);
       let modeLabel = "Redimensionado";
 
-      if (corners) {
-        modeLabel = "Âncoras dinâmicas";
-        const [tl, tr, bl, br] = corners;
+      if (anchorRes) {
+        modeLabel = `${anchorRes.all.length} âncoras`;
+        const [tl, tr, bl, br] = anchorRes.corners;
         const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [tl.cx, tl.cy, tr.cx, tr.cy, bl.cx, bl.cy, br.cx, br.cy]);
         const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [40, 40, targetW - 40, 40, 40, targetH - 40, targetW - 40, targetH - 40]);
         const M = cv.getPerspectiveTransform(srcTri, dstTri);
@@ -1177,6 +1252,7 @@
           });
           details.push({ q, readAns, expected: expected || "-", statusLabel, statusClass });
         }
+        playBeep("ok");
       } else {
         modeLabel += " (contornos insuficientes — revisão manual)";
         for (let q = 1; q <= qCount; q++) {
@@ -1184,6 +1260,7 @@
           const { statusLabel, statusClass } = classifyAnswer("-", expected);
           details.push({ q, readAns: "-", expected: expected || "-", statusLabel, statusClass });
         }
+        playBeep("warn");
       }
 
       activeReading = { examId: selectedId || "PRV-001", studentNum: qrInfo?.studentNum || null, qCount, altCount, details };
