@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leitor OMR — ROI de Âncoras + Homografia RANSAC (PWA)</title>
+  <title>Leitor OMR — digodot/gabarito (PWA)</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1d4ed8" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -178,7 +178,7 @@
   <div class="container">
     <header>
       <h1>Leitor de Cartão-Resposta (OMR)</h1>
-      <p>ROI Guiada + Homografia RANSAC + Fallback por Grelha • Passos 1 a 6 (PWA)</p>
+      <p>ROI Guiada + RANSAC + Fallback Ancorado por Linha • digodot.github.io/gabarito</p>
     </header>
 
     <div class="tabs">
@@ -335,7 +335,7 @@
               <div class="corner tl"></div><div class="corner tr"></div>
               <div class="corner bl"></div><div class="corner br"></div>
             </div>
-            <div class="guide-label">Alinhe as âncoras do cartão nas janelas do guia (sem reflexo/tela)</div>
+            <div class="guide-label">Alinhe as âncoras do cartão nas janelas do guia (folha impressa sem reflexo)</div>
           </div>
         </div>
 
@@ -443,10 +443,9 @@
     function onOpenCvReady() {
       opencvReady = true;
       const el = document.getElementById("cvStatusText");
-      if (el) el.textContent = "OpenCV.js pronto! ROI guiada + homografia RANSAC ativas.";
+      if (el) el.textContent = "OpenCV.js pronto! ROI guiada + RANSAC + fallback ancorado ativos.";
     }
 
-    // Bip sonoro nativo via Web Audio API
     let audioCtx = null;
     function playBeep(type = "ok") {
       if (!document.getElementById("chkBeepSound")?.checked) return;
@@ -763,7 +762,7 @@
           }
         }
         doc.save(`cartoes_${examId}_${qCount}q.pdf`);
-        showStatus(pdfStatus, `PDF gerado com sucesso! (${students.length} página(s) A4, ${anchorYs.length * anchorXs.length} âncoras).`);
+        showStatus(pdfStatus, `PDF gerado com sucesso! (${students.length} página(s) A4).`);
       } catch (err) { showStatus(pdfStatus, "Erro ao gerar PDF: " + err.message, true); }
       finally { btnGeneratePdf.disabled = false; }
     });
@@ -863,7 +862,7 @@
     document.getElementById("keyNumQuestions").addEventListener("change", renderAnswerKeyEditor);
     document.getElementById("keyNumAlternatives").addEventListener("change", renderAnswerKeyEditor);
 
-    // ==================== PASSO 3 & 4: ROI GUIADA + RANSAC ====================
+    // ==================== PASSO 3 & 4: ROI GUIADA + RANSAC + FALLBACK ANCORADO ====================
     let camStream = null, torchOn = false;
     let liveDetectTimer = null, smoothedCorners = null, stableFrames = 0;
     let lastAutoKey = "", autoCooldownUntil = 0, resumeTrackTimer = null;
@@ -997,11 +996,7 @@
       gray.delete(); eq.delete(); clahe.delete();
 
       if (!found.tl || !found.tr || !found.bl || !found.br) return null;
-      return {
-        corners: [found.tl, found.tr, found.bl, found.br],
-        pairs,
-        all
-      };
+      return { corners: [found.tl, found.tr, found.bl, found.br], pairs, all };
     }
 
     function startLiveAnchorTracking() {
@@ -1233,6 +1228,38 @@
       return questionRows.slice(0, qCount);
     }
 
+    function detectGridBoundsFromWarped(grayMat) {
+      const h = grayMat.rows, w = grayMat.cols;
+      const bandX0 = Math.floor(w * 0.05), bandX1 = Math.floor(w * 0.95);
+      const bandY0 = Math.floor(h * 0.42), bandY1 = Math.floor(h * 0.95);
+
+      let top = Math.floor(h * 0.50), bottom = Math.floor(h * 0.90);
+      const rowDark = new Float32Array(h);
+      for (let y = bandY0; y < bandY1; y++) {
+        let dark = 0;
+        for (let x = bandX0; x < bandX1; x += 2) {
+          if (grayMat.data[y * w + x] < 110) dark++;
+        }
+        rowDark[y] = dark / Math.max(1, (bandX1 - bandX0) / 2);
+      }
+
+      const activeYs = [];
+      for (let y = bandY0; y < bandY1; y++) {
+        if (rowDark[y] > 0.04) activeYs.push(y);
+      }
+      if (activeYs.length >= 20) {
+        top = Math.max(0, activeYs[0] - 12);
+        bottom = Math.min(h - 1, activeYs[activeYs.length - 1] + 12);
+      }
+
+      return {
+        left: Math.floor(w * 0.14),
+        right: Math.floor(w * 0.86),
+        top,
+        bottom
+      };
+    }
+
     function sampleGridFallback(grayMat, qCount, altCount, lastExam) {
       const cols = lastExam?.colsSetting && lastExam.colsSetting !== "auto"
         ? parseInt(lastExam.colsSetting, 10)
@@ -1240,11 +1267,10 @@
       const entries = buildQuestionEntries(qCount, !!lastExam?.useSubjects, lastExam?.subjects || subjects);
       const rowsPerCol = Math.ceil(entries.length / cols);
 
-      const gridLeft = 80, gridRight = grayMat.cols - 80;
-      const gridTop = 120, gridBottom = grayMat.rows - 140;
-      const colWidth = (gridRight - gridLeft) / cols;
-      const rowHeight = (gridBottom - gridTop) / Math.max(1, rowsPerCol);
-      const r = Math.max(6, Math.min(14, rowHeight * 0.34));
+      const bounds = detectGridBoundsFromWarped(grayMat);
+      const colWidth = (bounds.right - bounds.left) / cols;
+      const rowHeight = (bounds.bottom - bounds.top) / Math.max(1, rowsPerCol);
+      const r = Math.max(5, Math.min(13, rowHeight * 0.32));
       const data = grayMat.data;
 
       const qMap = new Map();
@@ -1253,12 +1279,14 @@
         if (entry.type !== "question") continue;
         const colIdx = Math.floor(idx / rowsPerCol);
         const rowIdx = idx % rowsPerCol;
-        const y = gridTop + (rowIdx + 0.5) * rowHeight;
-        const startX = gridLeft + colIdx * colWidth + colWidth * 0.28;
-        const spanX = colWidth * 0.62;
+        const y = bounds.top + (rowIdx + 0.5) * rowHeight;
+
+        const startX = bounds.left + colIdx * colWidth + colWidth * 0.32;
+        const spanX = colWidth * 0.56;
         const stepX = altCount > 1 ? spanX / (altCount - 1) : 0;
 
         const items = [];
+        const rawRatios = [];
         for (let a = 0; a < altCount; a++) {
           const cx = startX + a * stepX;
           const x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(y - r));
@@ -1268,20 +1296,26 @@
             for (let px = x0; px <= x1; px++) {
               if (Math.hypot(px - cx, py - y) <= r * 0.72) {
                 total++;
-                if (data[py * grayMat.cols + px] < 145) dark++;
+                if (data[py * grayMat.cols + px] < 140) dark++;
               }
             }
           }
-          items.push({ cx, cy: y, r, innerRatio: total ? dark / total : 0 });
+          const ratio = total ? dark / total : 0;
+          rawRatios.push(ratio);
+          items.push({ cx, cy: y, r, innerRatio: ratio });
         }
+
+        const sorted = [...rawRatios].sort((a, b) => a - b);
+        const med = sorted[Math.floor(sorted.length / 2)] || 0;
+        items.forEach((it) => {
+          it.innerRatio = Math.max(0, it.innerRatio - med * 0.65);
+        });
         qMap.set(entry.qNum, { meanY: y, items });
       }
 
-      const rows = [];
-      for (let q = 1; q <= qCount; q++) {
-        rows.push(qMap.get(q) || { meanY: 0, items: Array.from({ length: altCount }, () => ({ cx: 0, cy: 0, r: 8, innerRatio: 0 })) });
-      }
-      return rows;
+      return Array.from({ length: qCount }, (_, i) =>
+        qMap.get(i + 1) || { meanY: 0, items: Array.from({ length: altCount }, () => ({ cx: 0, cy: 0, r: 8, innerRatio: 0 })) }
+      );
     }
 
     function runOmrPipeline(isAuto = false, forceGuideWarp = false) {
@@ -1343,12 +1377,14 @@
 
       const threshold = (parseInt(document.getElementById("omrThreshold").value, 10) || 42) / 100;
       let detectedRows = detectBubblesByContours(gray, qCount, altCount);
+      const usedFallback = !detectedRows;
       if (detectedRows) {
         modeLabel += " + contornos";
       } else {
         detectedRows = sampleGridFallback(gray, qCount, altCount, lastExam);
         modeLabel += " + grelha fallback";
       }
+      const effThreshold = usedFallback ? Math.max(0.18, threshold * 0.55) : threshold;
 
       const official = keyRec?.answers || {};
       const ctxOut = warpedCanvas.getContext("2d");
@@ -1357,7 +1393,7 @@
       for (let q = 1; q <= qCount; q++) {
         const row = detectedRows[q - 1];
         const marked = [];
-        row.items.forEach((b, aIdx) => { if (b.innerRatio >= threshold) marked.push(letters[aIdx]); });
+        row.items.forEach((b, aIdx) => { if (b.innerRatio >= effThreshold) marked.push(letters[aIdx]); });
         const readAns = marked.length === 1 ? marked[0] : (marked.length > 1 ? "DUPLA" : "-");
         const expected = official[q] || null;
         const { statusLabel, statusClass } = classifyAnswer(readAns, expected);
