@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leitor OMR — Passos 1, 2, 3 e 4 (Live)</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+  <script async src="https://docs.opencv.org/4.9.0/opencv.js" onload="onOpenCvReady()"></script>
+  <style>
+    :root {
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --success: #15803d;
+      --warn: #b45309;
+      --danger: #b91c1c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px 16px;
+    }
+    .container { max-width: 980px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 18px; }
+    header h1 { margin: 0 0 6px; font-size: 1.7rem; }
+    header p { margin: 0; color: var(--muted); }
+
+    .tabs { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+    .tab-btn {
+      flex: 1; min-width: 190px; padding: 12px 16px; border-radius: 10px;
+      border: 1px solid var(--border); background: #fff; font-weight: 700;
+      cursor: pointer; color: var(--muted);
+    }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .card {
+      background: var(--card); border-radius: 12px; padding: 20px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06); margin-bottom: 20px;
+      border: 1px solid #e2e8f0;
+    }
+    .card h2 {
+      margin-top: 0; font-size: 1.15rem; border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 10px; margin-bottom: 16px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+    label { display: block; font-size: 0.88rem; font-weight: 600; margin-bottom: 5px; }
+    input[type="text"], input[type="number"], input[type="date"], select, input[type="file"] {
+      width: 100%; padding: 10px 12px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 0.94rem; background: #fff;
+    }
+    .subjects-box {
+      margin-top: 16px; padding: 14px; background: #f8fafc;
+      border: 1px solid #e2e8f0; border-radius: 10px;
+    }
+    .subject-row {
+      display: grid; grid-template-columns: 1fr 120px auto; gap: 10px;
+      align-items: center; margin-bottom: 10px;
+    }
+    .subject-summary {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      justify-content: space-between; font-size: 0.9rem; margin-top: 8px;
+      padding-top: 10px; border-top: 1px dashed #cbd5e1;
+    }
+    .badge-ok { color: var(--success); font-weight: 700; }
+    .badge-warn { color: var(--warn); font-weight: 700; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 15px; border: none; border-radius: 8px; font-size: 0.92rem;
+      font-weight: 600; cursor: pointer; transition: background 0.2s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; width: 100%; font-size: 1.05rem; padding: 14px; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-primary:disabled { background: #94a3b8; cursor: not-allowed; }
+    .btn-secondary { background: #e2e8f0; color: #0f172a; }
+    .btn-secondary:hover { background: #cbd5e1; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-danger { background: #fee2e2; color: var(--danger); padding: 10px 12px; }
+    .row-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+    .status { margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: 0.9rem; display: none; }
+    .status.ok { display: block; background: #dcfce7; color: var(--success); border: 1px solid #86efac; }
+    .status.err { display: block; background: #fee2e2; color: var(--danger); border: 1px solid #fca5a5; }
+    .table-wrap { max-height: 240px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f8fafc; position: sticky; top: 0; }
+    .hint { font-size: 0.85rem; color: var(--muted); margin-top: 6px; }
+    #qr-hidden { position: absolute; left: -9999px; top: -9999px; }
+
+    /* Passo 2 */
+    .key-section { border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-bottom: 14px; background: #f8fafc; }
+    .key-section-title { font-weight: 700; margin-bottom: 10px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .key-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+    .key-item { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .key-q { font-weight: 700; font-size: 0.88rem; min-width: 34px; }
+    .opt-group { display: flex; gap: 4px; flex-wrap: wrap; }
+    .opt-btn { width: 28px; height: 28px; border-radius: 6px; border: 1px solid #94a3b8; background: #fff; font-weight: 700; font-size: 0.8rem; cursor: pointer; }
+    .opt-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .opt-btn.void.active { background: var(--warn); border-color: var(--warn); }
+    .saved-keys { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .chip { padding: 6px 10px; border-radius: 999px; background: #e2e8f0; font-size: 0.82rem; cursor: pointer; border: none; }
+
+    /* Passo 3 & 4 */
+    .camera-wrap {
+      position: relative; width: 100%; max-width: 480px; margin: 0 auto;
+      aspect-ratio: 3 / 4; background: #0f172a; border-radius: 12px;
+      overflow: hidden; border: 2px solid #cbd5e1;
+    }
+    #cameraVideo { width: 100%; height: 100%; object-fit: cover; display: block; }
+    #liveOverlayCanvas {
+      position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+    }
+    .guide-overlay {
+      position: absolute; inset: 0; pointer-events: none;
+      display: flex; flex-direction: column; justify-content: flex-end; padding: 14px;
+    }
+    .guide-grid-box {
+      position: relative; width: 92%; height: 74%; margin: 0 auto 28px auto;
+      border: 2px dashed rgba(255, 255, 255, 0.45); border-radius: 6px;
+      box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.24);
+    }
+    .corner { position: absolute; width: 26px; height: 26px; border-color: #22c55e; border-style: solid; }
+    .corner.tl { top: -3px; left: -3px; border-width: 5px 0 0 5px; }
+    .corner.tr { top: -3px; right: -3px; border-width: 5px 5px 0 0; }
+    .corner.bl { bottom: -3px; left: -3px; border-width: 0 0 5px 5px; }
+    .corner.br { bottom: -3px; right: -3px; border-width: 0 5px 5px 0; }
+    .guide-label {
+      text-align: center; color: #fff; font-size: 0.82rem; font-weight: 600;
+      background: rgba(15, 23, 42, 0.78); padding: 6px 10px; border-radius: 6px;
+    }
+    .inline-check {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem;
+      font-weight: 600; cursor: pointer; margin: 0;
+    }
+    .inline-check input { width: auto; }
+    .canvas-pair {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px; margin-top: 14px;
+    }
+    #capturedCanvas, #warpedCanvas {
+      width: 100%; display: none; border-radius: 10px; border: 2px solid #cbd5e1;
+    }
+    #warpedCanvas { border-color: #16a34a; }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 10px; margin-top: 14px;
+    }
+    .kpi {
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+      padding: 12px; text-align: center;
+    }
+    .kpi strong { display: block; font-size: 1.35rem; color: var(--primary); }
+    .kpi span { font-size: 0.8rem; color: var(--muted); }
+    .tag-ok { color: var(--success); font-weight: 700; }
+    .tag-err { color: var(--danger); font-weight: 700; }
+    .tag-warn { color: var(--warn); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Leitor de Cartão-Resposta (OMR)</h1>
+      <p>Passo 1 (PDF) • Passo 2 (Gabarito) • Passo 3 (Câmera + Autodetecção) • Passo 4 (Leitura Óptica)</p>
+    </header>
+
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="step1">1. Gerador (PDF)</button>
+      <button type="button" class="tab-btn" data-tab="step2">2. Gabarito</button>
+      <button type="button" class="tab-btn" data-tab="step3">3. Câmera &amp; Leitura</button>
+    </div>
+
+    <!-- ==================== PASSO 1 ==================== -->
+    <div id="panel-step1" class="tab-panel active">
+      <div class="card">
+        <h2>1. Configurações da Avaliação e Layout do Cartão</h2>
+        <div class="grid">
+          <div><label for="schoolName">Instituição / Escola</label><input type="text" id="schoolName" value="Escola Modelo" /></div>
+          <div><label for="examTitle">Título da Prova</label><input type="text" id="examTitle" value="Avaliação Multidisciplinar" /></div>
+          <div><label for="examId">Código da Prova (QR Code)</label><input type="text" id="examId" value="PRV-001" /></div>
+          <div><label for="className">Turma</label><input type="text" id="className" value="2º Ano A" /></div>
+          <div><label for="examDate">Data</label><input type="date" id="examDate" /></div>
+          <div><label for="numQuestions">Total de Questões (5 a 80)</label><input type="number" id="numQuestions" min="5" max="80" value="30" /></div>
+          <div>
+            <label for="numAlternatives">Alternativas por Questão</label>
+            <select id="numAlternatives">
+              <option value="4">4 alternativas (A a D)</option>
+              <option value="5" selected>5 alternativas (A a E)</option>
+            </select>
+          </div>
+          <div>
+            <label for="splitBySubject">Separar por Disciplina?</label>
+            <select id="splitBySubject">
+              <option value="no">Não (prova única)</option>
+              <option value="yes" selected>Sim (blocos por disciplina)</option>
+            </select>
+          </div>
+          <div>
+            <label for="layoutCols">Colunas no Cartão</label>
+            <select id="layoutCols">
+              <option value="auto" selected>Automático</option>
+              <option value="1">1 coluna</option>
+              <option value="2">2 colunas</option>
+              <option value="3">3 colunas</option>
+              <option value="4">4 colunas</option>
+            </select>
+          </div>
+          <div>
+            <label for="rowStyle">Sombreamento das Linhas</label>
+            <select id="rowStyle">
+              <option value="zebra" selected>Zebra (linhas alternadas sombreadas)</option>
+              <option value="line">Linha guia inferior sutil</option>
+              <option value="clean">Sem sombreamento</option>
+            </select>
+          </div>
+          <div>
+            <label for="bubbleScale">Tamanho das Bolinhas</label>
+            <select id="bubbleScale">
+              <option value="0.85">Compacto</option>
+              <option value="1" selected>Padrão</option>
+              <option value="1.15">Maior</option>
+            </select>
+          </div>
+          <div>
+            <label for="rowSpacing">Espaçamento Vertical</label>
+            <select id="rowSpacing">
+              <option value="0.88">Mais compacto</option>
+              <option value="1" selected>Padrão</option>
+              <option value="1.15">Mais espaçado</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="subjects-box" id="subjectsBox">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap;">
+            <strong>Disciplinas e Quantidade de Questões</strong>
+            <button type="button" class="btn btn-secondary" id="btnAddSubject">+ Adicionar Disciplina</button>
+          </div>
+          <div id="subjectsList"></div>
+          <div class="subject-summary">
+            <span id="subjectSumText"></span>
+            <button type="button" class="btn btn-secondary" id="btnSyncTotal">Ajustar Total à Soma</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2. Importar Alunos (Excel ou CSV)</h2>
+        <p class="hint">Colunas esperadas: <strong>Numero</strong> (chamada) e <strong>Nome</strong>.</p>
+        <input type="file" id="excelInput" accept=".xlsx,.xls,.csv" />
+        <div class="row-actions">
+          <button type="button" class="btn btn-secondary" id="btnDownloadTemplate">Baixar Planilha Modelo (.xlsx)</button>
+          <button type="button" class="btn btn-secondary" id="btnLoadSample">Carregar Exemplo Rápido (3 alunos)</button>
+        </div>
+        <div id="importStatus" class="status"></div>
+        <div class="table-wrap" id="studentsTableWrap" style="display: none;">
+          <table>
+            <thead><tr><th style="width:110px;">Nº Chamada</th><th>Nome do Aluno</th></tr></thead>
+            <tbody id="studentsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3. Gerar Cartões em PDF (1 aluno por folha A4)</h2>
+        <button type="button" class="btn btn-primary" id="btnGeneratePdf" disabled>Gerar PDF com Cartões-Resposta</button>
+        <div id="pdfStatus" class="status"></div>
+      </div>
+    </div>
+
+    <!-- ==================== PASSO 2 ==================== -->
+    <div id="panel-step2" class="tab-panel">
+      <div class="card">
+        <h2>Configuração do Gabarito</h2>
+        <div class="grid">
+          <div><label for="keyExamId">Código da Prova</label><input type="text" id="keyExamId" value="PRV-001" /></div>
+          <div><label for="keyNumQuestions">Quantidade de Questões</label><input type="number" id="keyNumQuestions" min="5" max="80" value="30" /></div>
+          <div>
+            <label for="keyNumAlternatives">Alternativas</label>
+            <select id="keyNumAlternatives">
+              <option value="4">A a D</option>
+              <option value="5" selected>A a E</option>
+            </select>
+          </div>
+        </div>
+        <div class="row-actions">
+          <button type="button" class="btn btn-secondary" id="btnSyncFromStep1">Puxar Dados do Passo 1</button>
+          <button type="button" class="btn btn-secondary" id="btnClearKey">Limpar Gabarito</button>
+          <button type="button" class="btn btn-secondary" id="btnExportKey">Exportar JSON</button>
+          <label class="btn btn-secondary" style="margin:0; cursor:pointer;">
+            Importar JSON <input type="file" id="importKeyInput" accept=".json" style="display:none;" />
+          </label>
+        </div>
+        <div class="saved-keys" id="savedKeysChips"></div>
+      </div>
+
+      <div class="card">
+        <h2>Respostas Oficiais (clique na letra ou em * para anulada)</h2>
+        <div id="answerKeyContainer"></div>
+        <div class="row-actions">
+          <button type="button" class="btn btn-success" id="btnSaveKey">Guardar Gabarito no Navegador</button>
+        </div>
+        <div id="keyStatus" class="status"></div>
+      </div>
+    </div>
+
+    <!-- ==================== PASSO 3 & 4 ==================== -->
+    <div id="panel-step3" class="tab-panel">
+      <div class="card">
+        <h2>3. Câmera e Autodetecção de Âncoras</h2>
+        <p class="hint" id="cvStatusText">Carregando OpenCV.js...</p>
+
+        <div class="camera-wrap">
+          <video id="cameraVideo" autoplay playsinline muted></video>
+          <canvas id="liveOverlayCanvas"></canvas>
+          <div class="guide-overlay">
+            <div class="guide-grid-box">
+              <div class="corner tl"></div><div class="corner tr"></div>
+              <div class="corner bl"></div><div class="corner br"></div>
+            </div>
+            <div class="guide-label">Aponte para os 4 quadrados pretos — a borda verde trava automaticamente</div>
+          </div>
+        </div>
+
+        <div class="row-actions" style="justify-content:center; margin-top:16px;">
+          <button type="button" class="btn btn-success" id="btnStartCam">Abrir Câmera</button>
+          <button type="button" class="btn btn-primary" id="btnCapture" style="width:auto; padding:10px 18px; font-size:0.95rem;" disabled>Capturar e Ler</button>
+          <button type="button" class="btn btn-secondary" id="btnTorch" style="display:none;">Lanterna</button>
+          <button type="button" class="btn btn-danger" id="btnStopCam" disabled>Fechar Câmera</button>
+          <label class="inline-check">
+            <input type="checkbox" id="chkAutoCapture" checked />
+            Auto-captura
+          </label>
+        </div>
+
+        <div class="row-actions" style="justify-content:center;">
+          <label class="btn btn-secondary" style="margin:0; cursor:pointer;">
+            Carregar Foto da Galeria / PC
+            <input type="file" id="uploadPhotoInput" accept="image/*" style="display:none;" />
+          </label>
+          <button type="button" class="btn btn-secondary" id="btnRotatePhoto" disabled>Girar Foto 90°</button>
+          <button type="button" class="btn btn-secondary" id="btnRunOmr" disabled>Reprocessar Leitura OMR</button>
+        </div>
+
+        <div class="grid" style="margin-top:14px;">
+          <div>
+            <label for="omrExamSelect">Gabarito para Conferência</label>
+            <select id="omrExamSelect"></select>
+          </div>
+          <div>
+            <label for="omrThreshold">Sensibilidade de Marcação (% escuro)</label>
+            <input type="number" id="omrThreshold" min="15" max="75" value="38" />
+          </div>
+        </div>
+
+        <div id="camStatus" class="status"></div>
+
+        <div class="canvas-pair">
+          <canvas id="capturedCanvas"></canvas>
+          <canvas id="warpedCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="card" id="omrResultCard" style="display:none;">
+        <h2>4. Resultado da Leitura Óptica</h2>
+        <div id="omrMetaInfo" class="hint"></div>
+        <div class="kpi-grid">
+          <div class="kpi"><strong id="kpiScore">-</strong><span>Nota (0–10)</span></div>
+          <div class="kpi"><strong id="kpiHits">-</strong><span>Acertos</span></div>
+          <div class="kpi"><strong id="kpiWrong">-</strong><span>Erros</span></div>
+          <div class="kpi"><strong id="kpiBlank">-</strong><span>Branco / Dupla</span></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Questão</th><th>Lida</th><th>Gabarito</th><th>Status</th></tr>
+            </thead>
+            <tbody id="omrDetailsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="qr-hidden"></div>
+
+  <script>
+    const { jsPDF } = window.jspdf;
+    const STORAGE_KEYS = "omr_answer_keys_v1";
+    const STORAGE_LAST_EXAM = "omr_last_exam_v1";
+
+    let opencvReady = false;
+    function onOpenCvReady() {
+      opencvReady = true;
+      const el = document.getElementById("cvStatusText");
+      if (el) el.textContent = "OpenCV.js pronto! Aponte para os 4 quadrados pretos ou envie uma foto.";
+    }
+
+    let students = [];
+    let subjects = [
+      { name: "Química", count: 10 },
+      { name: "Física", count: 10 },
+      { name: "Matemática", count: 10 }
+    ];
+    let currentKeyAnswers = {};
+
+    document.getElementById("examDate").valueAsDate = new Date();
+
+    function stopCamera() {
+      stopLiveAnchorTracking();
+      if (camStream) {
+        camStream.getTracks().forEach((t) => t.stop());
+        camStream = null;
+      }
+      cameraVideo.srcObject = null;
+      torchOn = false;
+      btnStartCam.disabled = false;
+      btnStopCam.disabled = true;
+      btnCapture.disabled = true;
+      btnTorch.style.display = "none";
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.dataset.tab !== "step3") stopCamera();
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+        if (btn.dataset.tab === "step2") { renderSavedKeysChips(); renderAnswerKeyEditor(); }
+        if (btn.dataset.tab === "step3") { refreshOmrExamSelect(); }
+      });
+    });
+
+    const excelInput = document.getElementById("excelInput");
+    const importStatus = document.getElementById("importStatus");
+    const pdfStatus = document.getElementById("pdfStatus");
+    const keyStatus = document.getElementById("keyStatus");
+    const studentsTableWrap = document.getElementById("studentsTableWrap");
+    const studentsTbody = document.getElementById("studentsTbody");
+    const btnGeneratePdf = document.getElementById("btnGeneratePdf");
+    const splitBySubjectEl = document.getElementById("splitBySubject");
+    const subjectsBox = document.getElementById("subjectsBox");
+    const subjectsList = document.getElementById("subjectsList");
+    const subjectSumText = document.getElementById("subjectSumText");
+    const numQuestionsEl = document.getElementById("numQuestions");
+
+    function showStatus(el, msg, isError = false) {
+      el.textContent = msg;
+      el.className = "status " + (isError ? "err" : "ok");
+    }
+    function getSubjectsSum() { return subjects.reduce((acc, s) => acc + (parseInt(s.count, 10) || 0), 0); }
+
+    function saveExamMetaToStorage() {
+      const meta = {
+        examId: (document.getElementById("examId").value.trim() || "PRV-001").toUpperCase(),
+        qCount: parseInt(numQuestionsEl.value, 10) || 30,
+        altCount: parseInt(document.getElementById("numAlternatives").value, 10) || 5,
+        useSubjects: splitBySubjectEl.value === "yes",
+        colsSetting: document.getElementById("layoutCols").value,
+        rowSpacing: parseFloat(document.getElementById("rowSpacing").value) || 1,
+        subjects
+      };
+      localStorage.setItem(STORAGE_LAST_EXAM, JSON.stringify(meta));
+    }
+
+    function renderSubjects() {
+      subjectsBox.style.display = splitBySubjectEl.value === "yes" ? "block" : "none";
+      subjectsList.innerHTML = "";
+      subjects.forEach((subj, idx) => {
+        const row = document.createElement("div");
+        row.className = "subject-row";
+        const nameInput = document.createElement("input");
+        nameInput.type = "text"; nameInput.value = subj.name;
+        nameInput.addEventListener("input", (e) => { subjects[idx].name = e.target.value; saveExamMetaToStorage(); });
+        const countInput = document.createElement("input");
+        countInput.type = "number"; countInput.min = "1"; countInput.max = "80"; countInput.value = subj.count;
+        countInput.addEventListener("input", (e) => { subjects[idx].count = Math.max(1, parseInt(e.target.value, 10) || 1); updateSubjectSummary(); saveExamMetaToStorage(); });
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button"; removeBtn.className = "btn btn-danger"; removeBtn.textContent = "Remover"; removeBtn.disabled = subjects.length <= 1;
+        removeBtn.addEventListener("click", () => { subjects.splice(idx, 1); renderSubjects(); saveExamMetaToStorage(); });
+        row.appendChild(nameInput); row.appendChild(countInput); row.appendChild(removeBtn);
+        subjectsList.appendChild(row);
+      });
+      updateSubjectSummary();
+      saveExamMetaToStorage();
+    }
+
+    function updateSubjectSummary() {
+      const total = parseInt(numQuestionsEl.value, 10) || 0;
+      const sum = getSubjectsSum();
+      subjectSumText.innerHTML = sum === total
+        ? `Soma das disciplinas: <span class="badge-ok">${sum} / ${total} questões (OK)</span>`
+        : `Soma das disciplinas: <span class="badge-warn">${sum} / ${total} questões (diferente do total)</span>`;
+    }
+
+    ["splitBySubject", "layoutCols", "rowSpacing", "numAlternatives"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", () => { if (id === "splitBySubject") renderSubjects(); else saveExamMetaToStorage(); });
+    });
+    numQuestionsEl.addEventListener("input", () => { updateSubjectSummary(); saveExamMetaToStorage(); });
+    document.getElementById("examId").addEventListener("input", saveExamMetaToStorage);
+    document.getElementById("btnAddSubject").addEventListener("click", () => { subjects.push({ name: `Disciplina ${subjects.length + 1}`, count: 5 }); renderSubjects(); });
+    document.getElementById("btnSyncTotal").addEventListener("click", () => { numQuestionsEl.value = Math.min(80, Math.max(5, getSubjectsSum())); updateSubjectSummary(); saveExamMetaToStorage(); });
+
+    function renderStudentsTable() {
+      studentsTbody.innerHTML = "";
+      students.forEach((s) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td><strong>${String(s.numero).padStart(2, "0")}</strong></td><td>${s.nome}</td>`;
+        studentsTbody.appendChild(tr);
+      });
+      studentsTableWrap.style.display = students.length > 0 ? "block" : "none";
+      btnGeneratePdf.disabled = students.length === 0;
+    }
+
+    document.getElementById("btnDownloadTemplate").addEventListener("click", () => {
+      const ws = XLSX.utils.aoa_to_sheet([["Numero", "Nome"], [1, "Ana Beatriz Silva"], [2, "Bruno Oliveira Santos"], [3, "Carla Mendes Costa"]]);
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Alunos"); XLSX.writeFile(wb, "modelo_alunos.xlsx");
+    });
+
+    document.getElementById("btnLoadSample").addEventListener("click", () => {
+      students = [{ numero: 1, nome: "Ana Beatriz Silva" }, { numero: 2, nome: "Bruno Oliveira Santos" }, { numero: 3, nome: "Carla Mendes Costa" }];
+      renderStudentsTable(); showStatus(importStatus, "3 alunos de exemplo carregados.");
+    });
+
+    excelInput.addEventListener("change", (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const data = new Uint8Array(evt.target.result);
+          const wb = XLSX.read(data, { type: "array" });
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
+          const parsed = [];
+          rows.forEach((row, idx) => {
+            const keys = Object.keys(row);
+            const numKey = keys.find((k) => /num|nº|n°|chamada|id|matricula/i.test(k));
+            const nameKey = keys.find((k) => /nome|aluno|estudante/i.test(k));
+            const numeroRaw = numKey ? row[numKey] : (idx + 1);
+            const nomeRaw = nameKey ? String(row[nameKey]).trim() : "";
+            if (nomeRaw) parsed.push({ numero: parseInt(numeroRaw, 10) || (idx + 1), nome: nomeRaw });
+          });
+          if (!parsed.length) return showStatus(importStatus, "Colunas 'Numero' e 'Nome' não encontradas.", true);
+          students = parsed.sort((a, b) => a.numero - b.numero);
+          renderStudentsTable(); showStatus(importStatus, `${students.length} aluno(s) importado(s)!`);
+        } catch (err) { showStatus(importStatus, "Erro: " + err.message, true); }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    function generateQRDataURL(text) {
+      return new Promise((resolve) => {
+        const container = document.getElementById("qr-hidden"); container.innerHTML = "";
+        try {
+          new QRCode(container, { text: String(text).slice(0, 120), width: 180, height: 180, correctLevel: QRCode.CorrectLevel.L });
+          setTimeout(() => { const c = container.querySelector("canvas"); resolve(c ? c.toDataURL("image/png") : (container.querySelector("img")?.src || "")); }, 25);
+        } catch (_) { resolve(""); }
+      });
+    }
+
+    function formatDateBR(iso) { if (!iso) return ""; const [y, m, d] = iso.split("-"); return `${d}/${m}/${y}`; }
+
+    function buildQuestionEntries(qCount, useSubjects, subjList = subjects) {
+      if (!useSubjects) return Array.from({ length: qCount }, (_, i) => ({ type: "question", qNum: i + 1 }));
+      const entries = []; let qNum = 1;
+      for (const subj of subjList) {
+        const count = Math.max(1, parseInt(subj.count, 10) || 1);
+        const startQ = qNum, endQ = Math.min(qCount, qNum + count - 1);
+        if (qNum > qCount) break;
+        entries.push({ type: "header", label: `${(subj.name || "Disciplina").toUpperCase()} (${String(startQ).padStart(2, "0")}–${String(endQ).padStart(2, "0")})` });
+        for (let q = startQ; q <= endQ; q++) { entries.push({ type: "question", qNum: q }); qNum++; }
+      }
+      while (qNum <= qCount) { entries.push({ type: "question", qNum }); qNum++; }
+      return entries;
+    }
+
+    btnGeneratePdf.addEventListener("click", async () => {
+      const schoolName = document.getElementById("schoolName").value.trim() || "Escola";
+      const examTitle = document.getElementById("examTitle").value.trim() || "Avaliação";
+      const examId = (document.getElementById("examId").value.trim() || "PRV-001").toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 20);
+      const className = document.getElementById("className").value.trim() || "-";
+      const examDate = formatDateBR(document.getElementById("examDate").value);
+      const qCount = parseInt(numQuestionsEl.value, 10);
+      const altCount = parseInt(document.getElementById("numAlternatives").value, 10);
+      const useSubjects = splitBySubjectEl.value === "yes";
+      const colsSetting = document.getElementById("layoutCols").value;
+      const rowStyle = document.getElementById("rowStyle").value;
+      const bubbleScale = parseFloat(document.getElementById("bubbleScale").value) || 1;
+      const rowSpacing = parseFloat(document.getElementById("rowSpacing").value) || 1;
+
+      if (isNaN(qCount) || qCount < 5 || qCount > 80) return showStatus(pdfStatus, "Total deve ser entre 5 e 80.", true);
+      if (useSubjects && getSubjectsSum() !== qCount) return showStatus(pdfStatus, "Soma das disciplinas diferente do total.", true);
+
+      saveExamMetaToStorage();
+      btnGeneratePdf.disabled = true;
+      showStatus(pdfStatus, `Gerando PDF para ${students.length} aluno(s)...`);
+
+      try {
+        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+        const letters = ["A", "B", "C", "D", "E"].slice(0, altCount);
+        const entries = buildQuestionEntries(qCount, useSubjects);
+        const gridTop = 74, gridBottom = 278, gridLeft = 18, gridRight = 192, anchorSize = 8;
+        const cols = colsSetting === "auto" ? (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4))) : parseInt(colsSetting, 10);
+        const rowsPerCol = Math.ceil(entries.length / cols);
+        const colWidth = (gridRight - gridLeft) / cols;
+        const baseRowHeight = Math.min(8.2, (gridBottom - gridTop - 14) / Math.max(1, rowsPerCol));
+        const rowHeight = Math.min(9.6, baseRowHeight * rowSpacing);
+        const bubbleRadius = (cols >= 4 ? 2.0 : (cols === 3 ? 2.3 : 2.7)) * bubbleScale;
+
+        for (let i = 0; i < students.length; i++) {
+          const student = students[i];
+          if (i > 0) doc.addPage();
+          doc.setDrawColor(30, 41, 59); doc.setLineWidth(0.4); doc.rect(12, 10, 186, 52);
+          doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.text(schoolName.toUpperCase(), 18, 19);
+          doc.setFontSize(11); doc.text(examTitle, 18, 26);
+          doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+          doc.text(`Turma: ${className}`, 18, 33); doc.text(`Data: ${examDate}`, 80, 33);
+          doc.text(`Código: ${examId} | Questões: ${qCount} (${letters[0]}-${letters[letters.length - 1]})`, 18, 39);
+          doc.setFillColor(241, 245, 249); doc.rect(16, 43, 140, 14, "F");
+          doc.setFont("helvetica", "bold"); doc.setFontSize(11);
+          doc.text(`Nº ${String(student.numero).padStart(2, "0")} — ${student.nome.toUpperCase()}`, 19, 52);
+
+          const qrDataUrl = await generateQRDataURL(`${examId}|${student.numero}|${qCount}|${altCount}`);
+          if (qrDataUrl) doc.addImage(qrDataUrl, "PNG", 162, 14, 30, 30);
+          doc.setFont("helvetica", "normal"); doc.setFontSize(7.5);
+          doc.text(`CH: ${String(student.numero).padStart(2, "0")} | ${qCount}Q`, 177, 48, { align: "center" });
+          doc.setFontSize(8.5); doc.setTextColor(71, 85, 105);
+          doc.text("INSTRUÇÕES: Preencha totalmente a bolinha com caneta preta ou azul escura.", 105, 67, { align: "center" });
+          doc.setTextColor(0, 0, 0);
+
+          doc.setFillColor(0, 0, 0);
+          doc.rect(gridLeft - 6, gridTop - 2, anchorSize, anchorSize, "F");
+          doc.rect(gridRight - 2, gridTop - 2, anchorSize, anchorSize, "F");
+          doc.rect(gridLeft - 6, gridBottom - 2, anchorSize, anchorSize, "F");
+          doc.rect(gridRight - 2, gridBottom - 2, anchorSize, anchorSize, "F");
+
+          let qVisualIdx = 0;
+          for (let idx = 0; idx < entries.length; idx++) {
+            const entry = entries[idx];
+            const colIdx = Math.floor(idx / rowsPerCol), rowIdx = idx % rowsPerCol;
+            const startX = gridLeft + colIdx * colWidth + 5, y = gridTop + 12 + rowIdx * rowHeight;
+            const rowBoxW = colWidth - 8, rowBoxH = Math.min(6.6, rowHeight - 1.2);
+            if (entry.type === "header") {
+              doc.setFillColor(203, 213, 225); doc.rect(startX - 1.5, y - 3.8, rowBoxW, Math.min(5.8, rowHeight - 1.0), "F");
+              doc.setFont("helvetica", "bold"); doc.setFontSize(cols >= 3 ? 6.5 : 7.5); doc.setTextColor(15, 23, 42);
+              doc.text(entry.label, startX + 1.5, y + 0.3); qVisualIdx = 0; continue;
+            }
+            if (rowStyle === "zebra" && qVisualIdx % 2 === 1) { doc.setFillColor(241, 245, 249); doc.rect(startX - 1.5, y - rowBoxH / 2, rowBoxW, rowBoxH, "F"); }
+            else if (rowStyle === "line") { doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.2); doc.line(startX - 1.5, y + rowBoxH / 2, startX - 1.5 + rowBoxW, y + rowBoxH / 2); }
+            qVisualIdx++;
+            doc.setTextColor(0, 0, 0); doc.setFont("helvetica", "bold"); doc.setFontSize(cols >= 4 ? 7.2 : 8.6);
+            doc.text(String(entry.qNum).padStart(2, "0"), startX, y + 1);
+            const bubbleStartX = startX + (cols >= 4 ? 6.5 : 9.2);
+            const bubbleStep = cols >= 4 ? 5.6 : (cols === 3 ? 7.4 : (cols === 2 ? 9.6 : 11.8));
+            doc.setFont("helvetica", "normal"); doc.setFontSize(cols >= 4 ? 6.2 : 7.2); doc.setLineWidth(0.35); doc.setDrawColor(0, 0, 0);
+            for (let a = 0; a < altCount; a++) {
+              const bx = bubbleStartX + a * bubbleStep;
+              doc.setFillColor(255, 255, 255); doc.circle(bx, y, bubbleRadius, "FD");
+              doc.text(letters[a], bx, y + 0.9, { align: "center" });
+            }
+          }
+        }
+        doc.save(`cartoes_${examId}_${qCount}q.pdf`);
+        showStatus(pdfStatus, `PDF gerado com sucesso! (${students.length} página(s) A4).`);
+      } catch (err) { showStatus(pdfStatus, "Erro ao gerar PDF: " + err.message, true); }
+      finally { btnGeneratePdf.disabled = false; }
+    });
+
+    // ==================== PASSO 2 ====================
+    function loadSavedKeysMap() { try { return JSON.parse(localStorage.getItem(STORAGE_KEYS) || "{}"); } catch (_) { return {}; } }
+    function saveKeysMap(map) { localStorage.setItem(STORAGE_KEYS, JSON.stringify(map)); }
+
+    function refreshOmrExamSelect() {
+      const sel = document.getElementById("omrExamSelect");
+      const map = loadSavedKeysMap();
+      const ids = Object.keys(map);
+      sel.innerHTML = ids.length
+        ? ids.map((id) => `<option value="${id}">${id} (${map[id].qCount}Q)</option>`).join("")
+        : `<option value="">Nenhum gabarito guardado</option>`;
+    }
+
+    function renderSavedKeysChips() {
+      const wrap = document.getElementById("savedKeysChips"); const map = loadSavedKeysMap(); const ids = Object.keys(map);
+      if (!ids.length) return (wrap.innerHTML = `<span class="hint">Nenhum gabarito guardado ainda.</span>`);
+      wrap.innerHTML = `<span class="hint" style="margin-right:6px;">Guardados:</span>`;
+      ids.forEach((id) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = `${id} (${map[id].qCount}Q)`;
+        b.addEventListener("click", () => {
+          const rec = map[id];
+          document.getElementById("keyExamId").value = rec.examId; document.getElementById("keyNumQuestions").value = rec.qCount;
+          document.getElementById("keyNumAlternatives").value = rec.altCount; currentKeyAnswers = { ...(rec.answers || {}) };
+          renderAnswerKeyEditor(); showStatus(keyStatus, `Gabarito "${id}" carregado.`);
+        });
+        wrap.appendChild(b);
+      });
+    }
+
+    function renderAnswerKeyEditor() {
+      const qCount = Math.min(80, Math.max(5, parseInt(document.getElementById("keyNumQuestions").value, 10) || 30));
+      const altCount = parseInt(document.getElementById("keyNumAlternatives").value, 10) || 5;
+      const letters = ["A", "B", "C", "D", "E"].slice(0, altCount);
+      const container = document.getElementById("answerKeyContainer"); container.innerHTML = "";
+      const meta = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null");
+      const useSubjects = meta && meta.useSubjects && Array.isArray(meta.subjects) && meta.qCount === qCount;
+      const sections = useSubjects ? meta.subjects.map((s) => ({ name: s.name, count: parseInt(s.count, 10) || 0 })) : [{ name: "Prova Completa", count: qCount }];
+      let qPointer = 1;
+      sections.forEach((sec) => {
+        if (qPointer > qCount) return;
+        const startQ = qPointer, endQ = Math.min(qCount, startQ + sec.count - 1); qPointer = endQ + 1;
+        const box = document.createElement("div"); box.className = "key-section";
+        box.innerHTML = `<div class="key-section-title"><span>${sec.name}</span><span>Questões ${startQ} a ${endQ}</span></div>`;
+        const grid = document.createElement("div"); grid.className = "key-grid";
+        for (let q = startQ; q <= endQ; q++) {
+          const item = document.createElement("div"); item.className = "key-item";
+          const qLabel = document.createElement("span"); qLabel.className = "key-q"; qLabel.textContent = String(q).padStart(2, "0");
+          const opts = document.createElement("div"); opts.className = "opt-group";
+          [...letters, "*"].forEach((opt) => {
+            const btn = document.createElement("button"); btn.type = "button";
+            btn.className = "opt-btn" + (opt === "*" ? " void" : "") + (currentKeyAnswers[q] === opt ? " active" : "");
+            btn.textContent = opt;
+            btn.addEventListener("click", () => { if (currentKeyAnswers[q] === opt) delete currentKeyAnswers[q]; else currentKeyAnswers[q] = opt; renderAnswerKeyEditor(); });
+            opts.appendChild(btn);
+          });
+          item.appendChild(qLabel); item.appendChild(opts); grid.appendChild(item);
+        }
+        box.appendChild(grid); container.appendChild(box);
+      });
+    }
+
+    document.getElementById("btnSyncFromStep1").addEventListener("click", () => {
+      const meta = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null");
+      if (!meta) return showStatus(keyStatus, "Sem dados do Passo 1.", true);
+      document.getElementById("keyExamId").value = meta.examId; document.getElementById("keyNumQuestions").value = meta.qCount;
+      document.getElementById("keyNumAlternatives").value = meta.altCount; renderAnswerKeyEditor(); showStatus(keyStatus, "Sincronizado.");
+    });
+    document.getElementById("btnClearKey").addEventListener("click", () => { currentKeyAnswers = {}; renderAnswerKeyEditor(); showStatus(keyStatus, "Limpo."); });
+    document.getElementById("btnSaveKey").addEventListener("click", () => {
+      const examId = (document.getElementById("keyExamId").value.trim() || "PRV-001").toUpperCase();
+      const map = loadSavedKeysMap();
+      map[examId] = { examId, qCount: parseInt(document.getElementById("keyNumQuestions").value, 10) || 30, altCount: parseInt(document.getElementById("keyNumAlternatives").value, 10) || 5, answers: { ...currentKeyAnswers }, updatedAt: new Date().toISOString() };
+      saveKeysMap(map); renderSavedKeysChips(); refreshOmrExamSelect(); showStatus(keyStatus, `Gabarito "${examId}" guardado.`);
+    });
+    document.getElementById("btnExportKey").addEventListener("click", () => {
+      const examId = (document.getElementById("keyExamId").value.trim() || "PRV-001").toUpperCase();
+      const blob = new Blob([JSON.stringify({ examId, qCount: parseInt(document.getElementById("keyNumQuestions").value, 10) || 30, altCount: parseInt(document.getElementById("keyNumAlternatives").value, 10) || 5, answers: currentKeyAnswers }, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `gabarito_${examId}.json`; a.click(); URL.revokeObjectURL(url);
+    });
+    document.getElementById("importKeyInput").addEventListener("change", (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const d = JSON.parse(evt.target.result);
+          document.getElementById("keyExamId").value = d.examId || "PRV-001"; document.getElementById("keyNumQuestions").value = d.qCount || 30;
+          document.getElementById("keyNumAlternatives").value = d.altCount || 5; currentKeyAnswers = d.answers || {};
+          renderAnswerKeyEditor(); refreshOmrExamSelect(); showStatus(keyStatus, "JSON importado.");
+        } catch (err) { showStatus(keyStatus, "JSON inválido: " + err.message, true); }
+      };
+      reader.readAsText(file);
+    });
+    document.getElementById("keyNumQuestions").addEventListener("change", renderAnswerKeyEditor);
+    document.getElementById("keyNumAlternatives").addEventListener("change", renderAnswerKeyEditor);
+
+    // ==================== PASSO 3 & 4: CÂMERA + LIVE OMR ====================
+    let camStream = null, torchOn = false;
+    let liveDetectTimer = null, smoothedCorners = null, stableFrames = 0;
+
+    const cameraVideo = document.getElementById("cameraVideo");
+    const capturedCanvas = document.getElementById("capturedCanvas");
+    const warpedCanvas = document.getElementById("warpedCanvas");
+    const btnStartCam = document.getElementById("btnStartCam");
+    const btnStopCam = document.getElementById("btnStopCam");
+    const btnCapture = document.getElementById("btnCapture");
+    const btnTorch = document.getElementById("btnTorch");
+    const btnRotatePhoto = document.getElementById("btnRotatePhoto");
+    const btnRunOmr = document.getElementById("btnRunOmr");
+    const chkAutoCapture = document.getElementById("chkAutoCapture");
+    const camStatus = document.getElementById("camStatus");
+
+    function stopLiveAnchorTracking() {
+      if (liveDetectTimer) { clearInterval(liveDetectTimer); liveDetectTimer = null; }
+      smoothedCorners = null;
+      stableFrames = 0;
+      const overlay = document.getElementById("liveOverlayCanvas");
+      if (overlay) overlay.getContext("2d").clearRect(0, 0, overlay.width, overlay.height);
+    }
+
+    function startLiveAnchorTracking() {
+      stopLiveAnchorTracking();
+      const overlay = document.getElementById("liveOverlayCanvas");
+      const ctx = overlay.getContext("2d");
+      const work = document.createElement("canvas");
+      const wctx = work.getContext("2d", { willReadFrequently: true });
+
+      liveDetectTimer = setInterval(() => {
+        if (!camStream || !opencvReady || !cameraVideo.videoWidth) return;
+
+        const scale = 480 / cameraVideo.videoWidth;
+        work.width = 480;
+        work.height = Math.round(cameraVideo.videoHeight * scale);
+        wctx.drawImage(cameraVideo, 0, 0, work.width, work.height);
+
+        overlay.width = overlay.clientWidth || work.width;
+        overlay.height = overlay.clientHeight || work.height;
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+        let src, anchors;
+        try {
+          src = cv.imread(work);
+          anchors = detectFourAnchors(src);
+        } finally {
+          if (src) src.delete();
+        }
+
+        if (!anchors) {
+          stableFrames = 0;
+          smoothedCorners = null;
+          return;
+        }
+
+        const sx = overlay.width / work.width;
+        const sy = overlay.height / work.height;
+        const pts = anchors.map((p) => ({ x: p.cx * sx, y: p.cy * sy }));
+
+        if (!smoothedCorners) {
+          smoothedCorners = pts;
+        } else {
+          const alpha = 0.35;
+          smoothedCorners = pts.map((p, i) => ({
+            x: smoothedCorners[i].x * (1 - alpha) + p.x * alpha,
+            y: smoothedCorners[i].y * (1 - alpha) + p.y * alpha
+          }));
+        }
+
+        const [tl, tr, bl, br] = smoothedCorners;
+        ctx.save();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#22c55e";
+        ctx.beginPath();
+        ctx.moveTo(tl.x, tl.y); ctx.lineTo(tr.x, tr.y);
+        ctx.lineTo(br.x, br.y); ctx.lineTo(bl.x, bl.y);
+        ctx.closePath();
+        ctx.stroke();
+
+        smoothedCorners.forEach((c) => {
+          ctx.fillStyle = "rgba(34, 197, 94, 0.25)";
+          ctx.beginPath(); ctx.arc(c.x, c.y, 14, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+        });
+        ctx.restore();
+
+        stableFrames++;
+        if (chkAutoCapture.checked && stableFrames >= 4 && !btnCapture.disabled) {
+          stableFrames = 0;
+          stopLiveAnchorTracking();
+          btnCapture.click();
+        }
+      }, 180);
+    }
+
+    btnStartCam.addEventListener("click", async () => {
+      if (!navigator.mediaDevices?.getUserMedia) return showStatus(camStatus, "Câmera indisponível (use HTTPS ou localhost).", true);
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 1920 } }, audio: false });
+        cameraVideo.srcObject = camStream; btnStartCam.disabled = true; btnStopCam.disabled = false; btnCapture.disabled = false;
+        const caps = camStream.getVideoTracks()[0].getCapabilities?.() || {};
+        if (caps.torch) btnTorch.style.display = "inline-flex";
+        startLiveAnchorTracking();
+        showStatus(camStatus, "Câmera ativa! Autodetecção em andamento...");
+      } catch (err) { showStatus(camStatus, "Erro ao abrir câmera: " + err.message, true); }
+    });
+
+    btnStopCam.addEventListener("click", () => { stopCamera(); showStatus(camStatus, "Câmera fechada."); });
+
+    btnTorch.addEventListener("click", async () => {
+      if (!camStream) return;
+      try { torchOn = !torchOn; await camStream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: torchOn }] }); btnTorch.textContent = torchOn ? "Lanterna: ON" : "Lanterna"; }
+      catch (_) { showStatus(camStatus, "Lanterna não suportada.", true); }
+    });
+
+    btnCapture.addEventListener("click", () => {
+      if (!cameraVideo.videoWidth) return;
+      stopLiveAnchorTracking();
+      capturedCanvas.width = cameraVideo.videoWidth; capturedCanvas.height = cameraVideo.videoHeight;
+      capturedCanvas.getContext("2d").drawImage(cameraVideo, 0, 0);
+      capturedCanvas.style.display = "block";
+      btnRotatePhoto.disabled = false; btnRunOmr.disabled = false;
+      runOmrPipeline();
+    });
+
+    document.getElementById("uploadPhotoInput").addEventListener("change", (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const img = new Image();
+      img.onload = () => {
+        capturedCanvas.width = img.width; capturedCanvas.height = img.height;
+        capturedCanvas.getContext("2d").drawImage(img, 0, 0);
+        capturedCanvas.style.display = "block";
+        btnRotatePhoto.disabled = false; btnRunOmr.disabled = false;
+        runOmrPipeline();
+      };
+      img.src = URL.createObjectURL(file);
+    });
+
+    function rotateCapturedCanvas90() {
+      if (!capturedCanvas.width || !capturedCanvas.height) return;
+      const tmp = document.createElement("canvas");
+      tmp.width = capturedCanvas.height; tmp.height = capturedCanvas.width;
+      const ctx = tmp.getContext("2d");
+      ctx.translate(tmp.width / 2, tmp.height / 2); ctx.rotate(Math.PI / 2);
+      ctx.drawImage(capturedCanvas, -capturedCanvas.width / 2, -capturedCanvas.height / 2);
+      capturedCanvas.width = tmp.width; capturedCanvas.height = tmp.height;
+      capturedCanvas.getContext("2d").drawImage(tmp, 0, 0);
+      runOmrPipeline();
+    }
+
+    btnRotatePhoto.addEventListener("click", rotateCapturedCanvas90);
+    btnRunOmr.addEventListener("click", runOmrPipeline);
+
+    function decodeQrFromCanvas(canvas) {
+      const ctx = canvas.getContext("2d");
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const code = window.jsQR ? window.jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: "attemptBoth" }) : null;
+      if (!code?.data) return null;
+      const parts = code.data.split("|");
+      if (parts.length < 4) return null;
+      return { examId: parts[0].toUpperCase(), studentNum: parseInt(parts[1], 10) || null, qCount: parseInt(parts[2], 10) || 30, altCount: parseInt(parts[3], 10) || 5 };
+    }
+
+    function detectFourAnchors(srcMat) {
+      const gray = new cv.Mat(), blur = new cv.Mat(), thresh = new cv.Mat(), contours = new cv.MatVector(), hierarchy = new cv.Mat();
+      cv.cvtColor(srcMat, gray, cv.COLOR_RGBA2GRAY);
+      cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
+      cv.adaptiveThreshold(blur, thresh, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 25, 10);
+      cv.findContours(thresh, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
+      const candidates = [];
+      const minArea = (srcMat.rows * srcMat.cols) * 0.00015;
+      const maxArea = (srcMat.rows * srcMat.cols) * 0.025;
+
+      for (let i = 0; i < contours.size(); i++) {
+        const cnt = contours.get(i);
+        const area = cv.contourArea(cnt);
+        if (area < minArea || area > maxArea) continue;
+        const rect = cv.boundingRect(cnt);
+        const ratio = rect.width / rect.height;
+        if (ratio > 0.65 && ratio < 1.55) {
+          const fill = area / (rect.width * rect.height);
+          if (fill > 0.48) {
+            candidates.push({ cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2, area });
+          }
+        }
+      }
+
+      gray.delete(); blur.delete(); thresh.delete(); contours.delete(); hierarchy.delete();
+      if (candidates.length < 4) return null;
+
+      let tl = candidates[0], tr = candidates[0], bl = candidates[0], br = candidates[0];
+      for (const p of candidates) {
+        if (p.cx + p.cy < tl.cx + tl.cy) tl = p;
+        if (p.cx - p.cy > tr.cx - tr.cy) tr = p;
+        if (p.cy - p.cx > bl.cy - bl.cx) bl = p;
+        if (p.cx + p.cy > br.cx + br.cy) br = p;
+      }
+      return [tl, tr, bl, br];
+    }
+
+    function bubbleDarkRatio(grayMat, cx, cy, r) {
+      const x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r));
+      const x1 = Math.min(grayMat.cols - 1, Math.ceil(cx + r)), y1 = Math.min(grayMat.rows - 1, Math.ceil(cy + r));
+      let dark = 0, total = 0;
+      const data = grayMat.data;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const dx = x - cx, dy = y - cy;
+          if (dx * dx + dy * dy <= r * r) { total++; if (data[y * grayMat.cols + x] < 130) dark++; }
+        }
+      }
+      return total ? dark / total : 0;
+    }
+
+    function runOmrPipeline() {
+      const qrInfo = decodeQrFromCanvas(capturedCanvas);
+      const savedKeys = loadSavedKeysMap();
+      const selectedId = (qrInfo?.examId && savedKeys[qrInfo.examId]) ? qrInfo.examId : document.getElementById("omrExamSelect").value;
+      const keyRec = savedKeys[selectedId] || null;
+      const lastExam = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null");
+
+      const qCount = keyRec?.qCount || qrInfo?.qCount || lastExam?.qCount || 30;
+      const altCount = keyRec?.altCount || qrInfo?.altCount || lastExam?.altCount || 5;
+      const letters = ["A", "B", "C", "D", "E"].slice(0, altCount);
+      const useSubjects = Boolean(lastExam?.useSubjects && lastExam?.qCount === qCount);
+      const entries = buildQuestionEntries(qCount, useSubjects, lastExam?.subjects || subjects);
+
+      const targetW = 1000, targetH = 1414;
+      warpedCanvas.width = targetW; warpedCanvas.height = targetH;
+      warpedCanvas.style.display = "block";
+
+      let usedAnchors = false;
+      if (opencvReady && typeof cv !== "undefined") {
+        const src = cv.imread(capturedCanvas);
+        const anchors = detectFourAnchors(src);
+        const dst = new cv.Mat();
+
+        if (anchors) {
+          usedAnchors = true;
+          const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+            anchors[0].cx, anchors[0].cy, anchors[1].cx, anchors[1].cy,
+            anchors[2].cx, anchors[2].cy, anchors[3].cx, anchors[3].cy
+          ]);
+          const padX = 68, padTop = 248, padBottom = 1320;
+          const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+            padX, padTop, targetW - padX, padTop,
+            padX, padBottom, targetW - padX, padBottom
+          ]);
+          const M = cv.getPerspectiveTransform(srcTri, dstTri);
+          cv.warpPerspective(src, dst, M, new cv.Size(targetW, targetH));
+          srcTri.delete(); dstTri.delete(); M.delete();
+        } else {
+          cv.resize(src, dst, new cv.Size(targetW, targetH));
+        }
+        cv.imshow(warpedCanvas, dst);
+
+        const gray = new cv.Mat();
+        cv.cvtColor(dst, gray, cv.COLOR_RGBA2GRAY);
+
+        const colsSetting = lastExam?.colsSetting || "auto";
+        const cols = colsSetting === "auto" ? (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4))) : parseInt(colsSetting, 10);
+        const rowsPerCol = Math.ceil(entries.length / cols);
+        const rowSpacing = lastExam?.rowSpacing || 1;
+
+        const gridTopPx = 252, gridBottomPx = 1322, gridLeftPx = 86, gridRightPx = 914;
+        const colWidthPx = (gridRightPx - gridLeftPx) / cols;
+        const baseRowH = Math.min(39, (gridBottomPx - gridTopPx - 66) / Math.max(1, rowsPerCol));
+        const rowHPx = Math.min(46, baseRowH * rowSpacing);
+        const sampleRadius = cols >= 4 ? 8 : (cols === 3 ? 10 : 12);
+
+        const threshold = (parseInt(document.getElementById("omrThreshold").value, 10) || 38) / 100;
+        const ctxOut = warpedCanvas.getContext("2d");
+        const official = keyRec?.answers || {};
+
+        let hits = 0, wrong = 0, blank = 0, gradedCount = 0;
+        const details = [];
+
+        for (let idx = 0; idx < entries.length; idx++) {
+          const entry = entries[idx];
+          if (entry.type === "header") continue;
+
+          const colIdx = Math.floor(idx / rowsPerCol), rowIdx = idx % rowsPerCol;
+          const startX = gridLeftPx + colIdx * colWidthPx + 24;
+          const y = gridTopPx + 57 + rowIdx * rowHPx;
+          const bubbleStartX = startX + (cols >= 4 ? 31 : 44);
+          const bubbleStep = cols >= 4 ? 26.6 : (cols === 3 ? 35.2 : (cols === 2 ? 45.7 : 56.2));
+
+          const marked = [];
+          const coords = [];
+          for (let a = 0; a < altCount; a++) {
+            const bx = bubbleStartX + a * bubbleStep;
+            coords.push(bx);
+            const ratio = bubbleDarkRatio(gray, bx, y, sampleRadius);
+            if (ratio >= threshold) marked.push(letters[a]);
+          }
+
+          const readAns = marked.length === 1 ? marked[0] : (marked.length > 1 ? "DUPLA" : "-");
+          const expected = official[entry.qNum] || null;
+          let statusLabel = "Sem gabarito", statusClass = "";
+
+          if (expected === "*") { statusLabel = "Anulada"; statusClass = "tag-warn"; }
+          else if (expected) {
+            gradedCount++;
+            if (readAns === expected) { hits++; statusLabel = "Correta"; statusClass = "tag-ok"; }
+            else if (readAns === "-") { blank++; statusLabel = "Em branco"; statusClass = "tag-warn"; }
+            else if (readAns === "DUPLA") { blank++; statusLabel = "Dupla"; statusClass = "tag-warn"; }
+            else { wrong++; statusLabel = "Incorreta"; statusClass = "tag-err"; }
+          }
+
+          marked.forEach((opt) => {
+            const aIdx = letters.indexOf(opt);
+            if (aIdx >= 0) {
+              ctxOut.beginPath(); ctxOut.arc(coords[aIdx], y, sampleRadius + 3, 0, Math.PI * 2);
+              ctxOut.lineWidth = 3; ctxOut.strokeStyle = statusClass === "tag-ok" ? "#16a34a" : "#dc2626"; ctxOut.stroke();
+            }
+          });
+
+          details.push({ q: entry.qNum, readAns, expected: expected || "-", statusLabel, statusClass });
+        }
+
+        const score = gradedCount > 0 ? ((hits / gradedCount) * 10).toFixed(2) : "-";
+        document.getElementById("kpiScore").textContent = score;
+        document.getElementById("kpiHits").textContent = gradedCount > 0 ? hits : "-";
+        document.getElementById("kpiWrong").textContent = gradedCount > 0 ? wrong : "-";
+        document.getElementById("kpiBlank").textContent = gradedCount > 0 ? blank : "-";
+
+        document.getElementById("omrMetaInfo").textContent =
+          `Prova: ${selectedId || "N/A"} | Aluno (QR): ${qrInfo?.studentNum ? "Nº " + String(qrInfo.studentNum).padStart(2, "0") : "Não lido"} | Âncoras: ${usedAnchors ? "4 detectadas" : "Fallback"}`;
+
+        document.getElementById("omrDetailsTbody").innerHTML = details.map((d) =>
+          `<tr><td><strong>${String(d.q).padStart(2, "0")}</strong></td><td>${d.readAns}</td><td>${d.expected}</td><td class="${d.statusClass}">${d.statusLabel}</td></tr>`
+        ).join("");
+        document.getElementById("omrResultCard").style.display = "block";
+
+        showStatus(camStatus, `Leitura concluída (${usedAnchors ? "perspectiva corrigida por âncoras" : "modo fallback"}).`);
+        src.delete(); dst.delete(); gray.delete();
+      } else {
+        showStatus(camStatus, "Aguarde o OpenCV.js terminar de carregar para processar as bolinhas.", true);
+      }
+    }
+
+    renderSubjects();
+    renderSavedKeysChips();
+    renderAnswerKeyEditor();
+    refreshOmrExamSelect();
+  </script>
+</body>
+</html>
