@@ -330,7 +330,7 @@
               <div class="corner tl"></div><div class="corner tr"></div>
               <div class="corner bl"></div><div class="corner br"></div>
             </div>
-            <div class="guide-label">Aponte para os 4 quadrados pretos — a borda verde trava automaticamente</div>
+            <div class="guide-label">Aponte para os 4 quadrados pretos — a borda verde trava e registra</div>
           </div>
         </div>
 
@@ -341,7 +341,7 @@
           <button type="button" class="btn btn-danger" id="btnStopCam" disabled>Fechar Câmera</button>
           <label class="inline-check">
             <input type="checkbox" id="chkAutoCapture" checked />
-            Auto-captura
+            Auto-registro
           </label>
         </div>
 
@@ -361,7 +361,7 @@
           </div>
           <div>
             <label for="omrThreshold">Sensibilidade de Marcação (% escuro)</label>
-            <input type="number" id="omrThreshold" min="15" max="75" value="38" />
+            <input type="number" id="omrThreshold" min="15" max="75" value="35" />
           </div>
         </div>
 
@@ -804,6 +804,7 @@
     // ==================== PASSO 3 & 4: CÂMERA + LIVE OMR ====================
     let camStream = null, torchOn = false;
     let liveDetectTimer = null, smoothedCorners = null, stableFrames = 0;
+    let lastAutoKey = "", autoCooldownUntil = 0, resumeTrackTimer = null;
 
     const cameraVideo = document.getElementById("cameraVideo");
     const capturedCanvas = document.getElementById("capturedCanvas");
@@ -819,10 +820,21 @@
 
     function stopLiveAnchorTracking() {
       if (liveDetectTimer) { clearInterval(liveDetectTimer); liveDetectTimer = null; }
+      if (resumeTrackTimer) { clearTimeout(resumeTrackTimer); resumeTrackTimer = null; }
       smoothedCorners = null;
       stableFrames = 0;
       const overlay = document.getElementById("liveOverlayCanvas");
       if (overlay) overlay.getContext("2d").clearRect(0, 0, overlay.width, overlay.height);
+    }
+
+    function canAutoRegister(qrInfo) {
+      const now = Date.now();
+      if (now < autoCooldownUntil) return false;
+      const key = qrInfo ? `${qrInfo.examId}|${qrInfo.studentNum}` : "NO_QR";
+      if (key !== "NO_QR" && key === lastAutoKey) return false;
+      lastAutoKey = key;
+      autoCooldownUntil = now + 2500;
+      return true;
     }
 
     function startLiveAnchorTracking() {
@@ -890,12 +902,36 @@
         ctx.restore();
 
         stableFrames++;
-        if (chkAutoCapture.checked && stableFrames >= 4 && !btnCapture.disabled) {
+        if (chkAutoCapture.checked && stableFrames >= 4 && !btnCapture.disabled && Date.now() >= autoCooldownUntil) {
           stableFrames = 0;
           stopLiveAnchorTracking();
-          btnCapture.click();
+          captureAndProcess(true);
         }
       }, 180);
+    }
+
+    function captureAndProcess(isAuto = false) {
+      if (!cameraVideo.videoWidth) return;
+      capturedCanvas.width = cameraVideo.videoWidth;
+      capturedCanvas.height = cameraVideo.videoHeight;
+      capturedCanvas.getContext("2d").drawImage(cameraVideo, 0, 0);
+      capturedCanvas.style.display = "block";
+      btnRotatePhoto.disabled = false;
+      btnRunOmr.disabled = false;
+
+      const qrPreview = decodeQrFromCanvas(capturedCanvas);
+      if (isAuto && !canAutoRegister(qrPreview)) {
+        if (camStream && chkAutoCapture.checked) {
+          resumeTrackTimer = setTimeout(startLiveAnchorTracking, 1200);
+        }
+        return;
+      }
+
+      runOmrPipeline(isAuto);
+
+      if (isAuto && camStream && chkAutoCapture.checked) {
+        resumeTrackTimer = setTimeout(startLiveAnchorTracking, 2500);
+      }
     }
 
     btnStartCam.addEventListener("click", async () => {
@@ -906,7 +942,7 @@
         const caps = camStream.getVideoTracks()[0].getCapabilities?.() || {};
         if (caps.torch) btnTorch.style.display = "inline-flex";
         startLiveAnchorTracking();
-        showStatus(camStatus, "Câmera ativa! Autodetecção em andamento...");
+        showStatus(camStatus, "Câmera ativa! Auto-registro em andamento...");
       } catch (err) { showStatus(camStatus, "Erro ao abrir câmera: " + err.message, true); }
     });
 
@@ -919,13 +955,8 @@
     });
 
     btnCapture.addEventListener("click", () => {
-      if (!cameraVideo.videoWidth) return;
       stopLiveAnchorTracking();
-      capturedCanvas.width = cameraVideo.videoWidth; capturedCanvas.height = cameraVideo.videoHeight;
-      capturedCanvas.getContext("2d").drawImage(cameraVideo, 0, 0);
-      capturedCanvas.style.display = "block";
-      btnRotatePhoto.disabled = false; btnRunOmr.disabled = false;
-      runOmrPipeline();
+      captureAndProcess(false);
     });
 
     document.getElementById("uploadPhotoInput").addEventListener("change", (e) => {
@@ -936,7 +967,7 @@
         capturedCanvas.getContext("2d").drawImage(img, 0, 0);
         capturedCanvas.style.display = "block";
         btnRotatePhoto.disabled = false; btnRunOmr.disabled = false;
-        runOmrPipeline();
+        runOmrPipeline(false);
       };
       img.src = URL.createObjectURL(file);
     });
@@ -950,20 +981,61 @@
       ctx.drawImage(capturedCanvas, -capturedCanvas.width / 2, -capturedCanvas.height / 2);
       capturedCanvas.width = tmp.width; capturedCanvas.height = tmp.height;
       capturedCanvas.getContext("2d").drawImage(tmp, 0, 0);
-      runOmrPipeline();
+      runOmrPipeline(false);
     }
 
     btnRotatePhoto.addEventListener("click", rotateCapturedCanvas90);
-    btnRunOmr.addEventListener("click", runOmrPipeline);
+    btnRunOmr.addEventListener("click", () => runOmrPipeline(false));
+
+    function parseQrPayload(rawText) {
+      if (!rawText) return null;
+      const parts = rawText.split("|");
+      if (parts.length < 4) return null;
+      return {
+        examId: parts[0].toUpperCase(),
+        studentNum: parseInt(parts[1], 10) || null,
+        qCount: parseInt(parts[2], 10) || 30,
+        altCount: parseInt(parts[3], 10) || 5
+      };
+    }
 
     function decodeQrFromCanvas(canvas) {
-      const ctx = canvas.getContext("2d");
-      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const code = window.jsQR ? window.jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: "attemptBoth" }) : null;
-      if (!code?.data) return null;
-      const parts = code.data.split("|");
-      if (parts.length < 4) return null;
-      return { examId: parts[0].toUpperCase(), studentNum: parseInt(parts[1], 10) || null, qCount: parseInt(parts[2], 10) || 30, altCount: parseInt(parts[3], 10) || 5 };
+      if (!window.jsQR || !canvas.width || !canvas.height) return null;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+      // 1. Tentativa na imagem inteira
+      const fullData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const fullCode = jsQR(fullData.data, fullData.width, fullData.height, { inversionAttempts: "attemptBoth" });
+      const parsedFull = parseQrPayload(fullCode?.data);
+      if (parsedFull) return parsedFull;
+
+      // 2. Recorte do quadrante superior direito (onde o QR fica no PDF) ampliado
+      const cropW = Math.floor(canvas.width * 0.42);
+      const cropH = Math.floor(canvas.height * 0.32);
+      const cropX = Math.max(0, canvas.width - cropW);
+      const cropY = 0;
+
+      const tmp = document.createElement("canvas");
+      tmp.width = 640;
+      tmp.height = Math.max(240, Math.round((cropH / cropW) * 640));
+      const tctx = tmp.getContext("2d", { willReadFrequently: true });
+      tctx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, tmp.width, tmp.height);
+
+      const cropData = tctx.getImageData(0, 0, tmp.width, tmp.height);
+      const cropCode = jsQR(cropData.data, cropData.width, cropData.height, { inversionAttempts: "attemptBoth" });
+      const parsedCrop = parseQrPayload(cropCode?.data);
+      if (parsedCrop) return parsedCrop;
+
+      // 3. Alto contraste no recorte do QR
+      const px = cropData.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+        const v = lum < 145 ? 0 : 255;
+        px[i] = px[i + 1] = px[i + 2] = v;
+      }
+      tctx.putImageData(cropData, 0, 0);
+      const hiCode = jsQR(cropData.data, cropData.width, cropData.height, { inversionAttempts: "attemptBoth" });
+      return parseQrPayload(hiCode?.data);
     }
 
     function detectFourAnchors(srcMat) {
@@ -1004,7 +1076,17 @@
       return [tl, tr, bl, br];
     }
 
-    function bubbleDarkRatio(grayMat, cx, cy, r) {
+    function computeAdaptiveDarkCutoff(grayMat) {
+      const meanMat = new cv.Mat();
+      const stdMat = new cv.Mat();
+      cv.meanStdDev(grayMat, meanMat, stdMat);
+      const meanVal = meanMat.data[0] || 200;
+      meanMat.delete();
+      stdMat.delete();
+      return Math.max(85, Math.min(185, meanVal - 42));
+    }
+
+    function bubbleDarkRatio(grayMat, cx, cy, r, cutoff) {
       const x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r));
       const x1 = Math.min(grayMat.cols - 1, Math.ceil(cx + r)), y1 = Math.min(grayMat.rows - 1, Math.ceil(cy + r));
       let dark = 0, total = 0;
@@ -1012,13 +1094,13 @@
       for (let y = y0; y <= y1; y++) {
         for (let x = x0; x <= x1; x++) {
           const dx = x - cx, dy = y - cy;
-          if (dx * dx + dy * dy <= r * r) { total++; if (data[y * grayMat.cols + x] < 130) dark++; }
+          if (dx * dx + dy * dy <= r * r) { total++; if (data[y * grayMat.cols + x] < cutoff) dark++; }
         }
       }
       return total ? dark / total : 0;
     }
 
-    function runOmrPipeline() {
+    function runOmrPipeline(isAuto = false) {
       const qrInfo = decodeQrFromCanvas(capturedCanvas);
       const savedKeys = loadSavedKeysMap();
       const selectedId = (qrInfo?.examId && savedKeys[qrInfo.examId]) ? qrInfo.examId : document.getElementById("omrExamSelect").value;
@@ -1062,6 +1144,7 @@
 
         const gray = new cv.Mat();
         cv.cvtColor(dst, gray, cv.COLOR_RGBA2GRAY);
+        const cutoff = computeAdaptiveDarkCutoff(gray);
 
         const colsSetting = lastExam?.colsSetting || "auto";
         const cols = colsSetting === "auto" ? (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4))) : parseInt(colsSetting, 10);
@@ -1074,7 +1157,7 @@
         const rowHPx = Math.min(46, baseRowH * rowSpacing);
         const sampleRadius = cols >= 4 ? 8 : (cols === 3 ? 10 : 12);
 
-        const threshold = (parseInt(document.getElementById("omrThreshold").value, 10) || 38) / 100;
+        const threshold = (parseInt(document.getElementById("omrThreshold").value, 10) || 35) / 100;
         const ctxOut = warpedCanvas.getContext("2d");
         const official = keyRec?.answers || {};
 
@@ -1096,7 +1179,7 @@
           for (let a = 0; a < altCount; a++) {
             const bx = bubbleStartX + a * bubbleStep;
             coords.push(bx);
-            const ratio = bubbleDarkRatio(gray, bx, y, sampleRadius);
+            const ratio = bubbleDarkRatio(gray, bx, y, sampleRadius, cutoff);
             if (ratio >= threshold) marked.push(letters[a]);
           }
 
@@ -1131,7 +1214,7 @@
         document.getElementById("kpiBlank").textContent = gradedCount > 0 ? blank : "-";
 
         document.getElementById("omrMetaInfo").textContent =
-          `Prova: ${selectedId || "N/A"} | Aluno (QR): ${qrInfo?.studentNum ? "Nº " + String(qrInfo.studentNum).padStart(2, "0") : "Não lido"} | Âncoras: ${usedAnchors ? "4 detectadas" : "Fallback"}`;
+          `Prova: ${selectedId || "N/A"} | Aluno (QR): ${qrInfo?.studentNum ? "Nº " + String(qrInfo.studentNum).padStart(2, "0") : "Não lido"} | Âncoras: ${usedAnchors ? "4 detectadas" : "Fallback"} | Corte: ${Math.round(cutoff)}`;
 
         document.getElementById("omrDetailsTbody").innerHTML = details.map((d) =>
           `<tr><td><strong>${String(d.q).padStart(2, "0")}</strong></td><td>${d.readAns}</td><td>${d.expected}</td><td class="${d.statusClass}">${d.statusLabel}</td></tr>`
@@ -1148,7 +1231,8 @@
           qCount
         });
 
-        showStatus(camStatus, `Leitura concluída (${usedAnchors ? "perspectiva corrigida por âncoras" : "modo fallback"}).`);
+        const tagAuto = isAuto ? "Auto-registrado • " : "";
+        showStatus(camStatus, `${tagAuto}Leitura concluída (${usedAnchors ? "perspectiva corrigida por âncoras" : "modo fallback"}).`);
         src.delete(); dst.delete(); gray.delete();
       } else {
         showStatus(camStatus, "Aguarde o OpenCV.js terminar de carregar para processar as bolinhas.", true);
