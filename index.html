@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leitor OMR — ROI Âncoras + Fallback Grelha (PWA)</title>
+  <title>Leitor OMR — Âncoras Reformuladas + Guia Manual (PWA)</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1d4ed8" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -178,7 +178,7 @@
   <div class="container">
     <header>
       <h1>Leitor de Cartão-Resposta (OMR)</h1>
-      <p>ROI de Âncoras + Fallback por Grelha + Bip Sonoro • Passos 1 a 6 (PWA)</p>
+      <p>Âncoras Reformuladas (CLAHE + Otsu + Quiet Zone) + Guia Manual • Passos 1 a 6 (PWA)</p>
     </header>
 
     <div class="tabs">
@@ -361,6 +361,7 @@
           </label>
           <button type="button" class="btn btn-secondary" id="btnRotatePhoto" disabled>Girar Foto 90°</button>
           <button type="button" class="btn btn-secondary" id="btnRunOmr" disabled>Reprocessar Leitura OMR</button>
+          <button type="button" class="btn btn-secondary" id="btnForceGuideWarp" disabled>Alinhar pelo Guia</button>
         </div>
 
         <div class="grid" style="margin-top:14px;">
@@ -442,7 +443,7 @@
     function onOpenCvReady() {
       opencvReady = true;
       const el = document.getElementById("cvStatusText");
-      if (el) el.textContent = "OpenCV.js pronto! Detecção por ROI + fallback de grelha ativos.";
+      if (el) el.textContent = "OpenCV.js pronto! Detecção de âncoras reformulada ativa.";
     }
 
     // Bip sonoro nativo via Web Audio API
@@ -866,7 +867,7 @@
     document.getElementById("keyNumQuestions").addEventListener("change", renderAnswerKeyEditor);
     document.getElementById("keyNumAlternatives").addEventListener("change", renderAnswerKeyEditor);
 
-    // ==================== PASSO 3 & 4: CÂMERA + ROI + FALLBACK ====================
+    // ==================== PASSO 3 & 4: CÂMERA + DETECÇÃO REFORMULADA ====================
     let camStream = null, torchOn = false;
     let liveDetectTimer = null, smoothedCorners = null, stableFrames = 0;
     let lastAutoKey = "", autoCooldownUntil = 0, resumeTrackTimer = null;
@@ -880,6 +881,7 @@
     const btnTorch = document.getElementById("btnTorch");
     const btnRotatePhoto = document.getElementById("btnRotatePhoto");
     const btnRunOmr = document.getElementById("btnRunOmr");
+    const btnForceGuideWarp = document.getElementById("btnForceGuideWarp");
     const chkAutoCapture = document.getElementById("chkAutoCapture");
     const camStatus = document.getElementById("camStatus");
 
@@ -902,69 +904,141 @@
       return true;
     }
 
+    function scoreAnchorCandidate(grayMat, rect, area) {
+      const ratio = rect.width / rect.height;
+      if (ratio < 0.65 || ratio > 1.48) return null;
+
+      const extent = area / Math.max(1, rect.width * rect.height);
+      if (extent < 0.55) return null;
+
+      const roi = grayMat.roi(rect);
+      const meanInner = cv.mean(roi)[0];
+      roi.delete();
+      if (meanInner > 115) return null;
+
+      const pad = Math.max(2, Math.round(Math.min(rect.width, rect.height) * 0.55));
+      const ox = Math.max(0, rect.x - pad);
+      const oy = Math.max(0, rect.y - pad);
+      const ow = Math.min(grayMat.cols - ox, rect.width + pad * 2);
+      const oh = Math.min(grayMat.rows - oy, rect.height + pad * 2);
+
+      const outer = grayMat.roi(new cv.Rect(ox, oy, ow, oh));
+      const meanOuter = cv.mean(outer)[0];
+      outer.delete();
+
+      const contrast = meanOuter - meanInner;
+      if (contrast < 35) return null;
+
+      const cx = rect.x + rect.width / 2;
+      const cy = rect.y + rect.height / 2;
+      const score = contrast * extent * (1 - Math.abs(1 - ratio));
+      return { cx, cy, area, rect, score };
+    }
+
+    function clusterByAxis(points, axis, tolerance) {
+      const sorted = [...points].sort((a, b) => a[axis] - b[axis]);
+      const clusters = [];
+      for (const p of sorted) {
+        const last = clusters[clusters.length - 1];
+        if (!last || Math.abs(last.center - p[axis]) > tolerance) {
+          clusters.push({ center: p[axis], items: [p] });
+        } else {
+          last.items.push(p);
+          last.center = last.items.reduce((s, it) => s + it[axis], 0) / last.items.length;
+        }
+      }
+      return clusters;
+    }
+
+    function fitLineY(pts) {
+      if (pts.length < 2) return null;
+      let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+      for (const p of pts) {
+        sumX += p.cx; sumY += p.cy; sumXY += p.cx * p.cy; sumXX += p.cx * p.cx;
+      }
+      const n = pts.length;
+      const denom = n * sumXX - sumX * sumX;
+      if (Math.abs(denom) < 1e-5) return null;
+      return { m: (n * sumXY - sumX * sumY) / denom, b: (sumY - ((n * sumXY - sumX * sumY) / denom) * sumX) / n };
+    }
+
     function detectAnchorsAndCorners(srcMat) {
-      const gray = new cv.Mat(), blur = new cv.Mat(), thresh = new cv.Mat(), morphed = new cv.Mat();
+      const gray = new cv.Mat();
+      const clahe = new cv.CLAHE(2.0, new cv.Size(8, 8));
+      const eq = new cv.Mat();
+      const blur = new cv.Mat();
+      const otsu = new cv.Mat();
+      const adapt = new cv.Mat();
+      const combined = new cv.Mat();
       const kernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
-      const contours = new cv.MatVector(), hierarchy = new cv.Mat();
 
       cv.cvtColor(srcMat, gray, cv.COLOR_RGBA2GRAY);
-      cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
-      cv.adaptiveThreshold(blur, thresh, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 29, 11);
-      cv.morphologyEx(thresh, morphed, cv.MORPH_CLOSE, kernel);
-      cv.findContours(morphed, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+      clahe.apply(gray, eq);
+      cv.GaussianBlur(eq, blur, new cv.Size(3, 3), 0);
+
+      cv.threshold(blur, otsu, 0, 255, cv.THRESH_BINARY_INV + cv.THRESH_OTSU);
+      cv.adaptiveThreshold(blur, adapt, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 31, 12);
+      cv.bitwise_and(otsu, adapt, combined);
+      cv.morphologyEx(combined, combined, cv.MORPH_CLOSE, kernel);
+
+      const contours = new cv.MatVector();
+      const hierarchy = new cv.Mat();
+      cv.findContours(combined, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
 
       const imgArea = srcMat.rows * srcMat.cols;
-      const minArea = imgArea * 0.00005;
-      const maxArea = imgArea * 0.015;
-      const minY = srcMat.rows * 0.14;
-      const maxY = srcMat.rows * 0.90;
+      const minSide = Math.max(4, Math.min(srcMat.cols, srcMat.rows) * 0.008);
+      const maxSide = Math.min(srcMat.cols, srcMat.rows) * 0.09;
 
       const candidates = [];
       for (let i = 0; i < contours.size(); i++) {
         const cnt = contours.get(i);
-        const area = cv.contourArea(cnt);
-        if (area < minArea || area > maxArea) continue;
         const rect = cv.boundingRect(cnt);
-        const cy = rect.y + rect.height / 2;
-        const cx = rect.x + rect.width / 2;
-        if (cy < minY || cy > maxY) continue;
+        if (rect.width < minSide || rect.height < minSide || rect.width > maxSide || rect.height > maxSide) continue;
+        const area = cv.contourArea(cnt);
+        if (area < imgArea * 0.00002 || area > imgArea * 0.025) continue;
 
-        const ratio = rect.width / rect.height;
-        if (ratio < 0.72 || ratio > 1.42) continue;
-        if (area / (rect.width * rect.height) < 0.60) continue;
-
-        const roi = gray.roi(rect);
-        const meanGray = cv.mean(roi)[0];
-        roi.delete();
-        if (meanGray > 105) continue;
-
-        candidates.push({ cx, cy, area });
+        const scored = scoreAnchorCandidate(gray, rect, area);
+        if (scored) candidates.push(scored);
       }
 
-      gray.delete(); blur.delete(); thresh.delete(); morphed.delete();
-      kernel.delete(); contours.delete(); hierarchy.delete();
+      gray.delete(); eq.delete(); blur.delete(); otsu.delete(); adapt.delete();
+      combined.delete(); kernel.delete(); contours.delete(); hierarchy.delete();
+      clahe.delete();
 
       if (candidates.length < 4) return null;
 
-      const xs = candidates.map((p) => p.cx).sort((a, b) => a - b);
-      const midX = (xs[0] + xs[xs.length - 1]) / 2;
-      const leftPts = candidates.filter((p) => p.cx < midX);
-      const rightPts = candidates.filter((p) => p.cx >= midX);
-      if (!leftPts.length || !rightPts.length) return null;
+      const tolY = Math.max(14, srcMat.rows * 0.035);
+      const rowClusters = clusterByAxis(candidates, "cy", tolY).filter((c) => c.items.length >= 2);
+      if (rowClusters.length < 2) return null;
 
-      leftPts.sort((a, b) => a.cy - b.cy);
-      rightPts.sort((a, b) => a.cy - b.cy);
+      const topRow = rowClusters[0].items;
+      const bottomRow = rowClusters[rowClusters.length - 1].items;
 
-      const tl = leftPts[0];
-      const bl = leftPts[leftPts.length - 1];
-      const tr = rightPts[0];
-      const br = rightPts[rightPts.length - 1];
+      const allRows = rowClusters.flatMap((c) => c.items);
+      const line = fitLineY(allRows);
+      const filteredTop = line
+        ? topRow.filter((p) => Math.abs(p.cy - (line.m * p.cx + line.b)) < srcMat.rows * 0.28)
+        : topRow;
+      const topPool = filteredTop.length >= 2 ? filteredTop : topRow;
+      const bottomPool = bottomRow.length >= 2 ? bottomRow : bottomRow;
+
+      topPool.sort((a, b) => a.cx - b.cx);
+      bottomPool.sort((a, b) => a.cx - b.cx);
+
+      const tl = topPool[0];
+      const tr = topPool[topPool.length - 1];
+      const bl = bottomPool[0];
+      const br = bottomPool[bottomPool.length - 1];
 
       const quadW = ((tr.cx - tl.cx) + (br.cx - bl.cx)) / 2;
       const quadH = ((bl.cy - tl.cy) + (br.cy - tr.cy)) / 2;
-      if (quadW < srcMat.cols * 0.35 || quadH < srcMat.rows * 0.22) return null;
+      if (quadW < srcMat.cols * 0.30 || quadH < srcMat.rows * 0.16) return null;
 
-      return { corners: [tl, tr, bl, br], all: candidates };
+      const innerAnchors = candidates.filter(
+        (p) => p.cx > tl.cx + 10 && p.cx < tr.cx - 10 && p.cy >= tl.cy - tolY && p.cy <= bl.cy + tolY
+      );
+
+      return { corners: [tl, tr, bl, br], all: [tl, tr, bl, br, ...innerAnchors] };
     }
 
     function startLiveAnchorTracking() {
@@ -976,8 +1050,8 @@
 
       liveDetectTimer = setInterval(() => {
         if (!camStream || !opencvReady || !cameraVideo.videoWidth) return;
-        const scale = 480 / cameraVideo.videoWidth;
-        work.width = 480; work.height = Math.round(cameraVideo.videoHeight * scale);
+        const scale = 640 / cameraVideo.videoWidth;
+        work.width = 640; work.height = Math.round(cameraVideo.videoHeight * scale);
         wctx.drawImage(cameraVideo, 0, 0, work.width, work.height);
 
         overlay.width = overlay.clientWidth || work.width;
@@ -1016,7 +1090,7 @@
           stopLiveAnchorTracking();
           captureAndProcess(true);
         }
-      }, 180);
+      }, 220);
     }
 
     function captureAndProcess(isAuto = false) {
@@ -1024,14 +1098,14 @@
       capturedCanvas.width = cameraVideo.videoWidth; capturedCanvas.height = cameraVideo.videoHeight;
       capturedCanvas.getContext("2d").drawImage(cameraVideo, 0, 0);
       capturedCanvas.style.display = "block";
-      btnRotatePhoto.disabled = false; btnRunOmr.disabled = false;
+      btnRotatePhoto.disabled = false; btnRunOmr.disabled = false; btnForceGuideWarp.disabled = false;
 
       const qrPreview = decodeQrFromCanvas(capturedCanvas);
       if (isAuto && !canAutoRegister(qrPreview)) {
         if (camStream && chkAutoCapture.checked) resumeTrackTimer = setTimeout(startLiveAnchorTracking, 1200);
         return;
       }
-      runOmrPipeline(isAuto);
+      runOmrPipeline(isAuto, false);
       if (isAuto && camStream && chkAutoCapture.checked) resumeTrackTimer = setTimeout(startLiveAnchorTracking, 2500);
     }
 
@@ -1064,8 +1138,8 @@
         capturedCanvas.width = img.width; capturedCanvas.height = img.height;
         capturedCanvas.getContext("2d").drawImage(img, 0, 0);
         capturedCanvas.style.display = "block";
-        btnRotatePhoto.disabled = false; btnRunOmr.disabled = false;
-        runOmrPipeline(false);
+        btnRotatePhoto.disabled = false; btnRunOmr.disabled = false; btnForceGuideWarp.disabled = false;
+        runOmrPipeline(false, false);
       };
       img.src = URL.createObjectURL(file);
     });
@@ -1079,11 +1153,12 @@
       ctx.drawImage(capturedCanvas, -capturedCanvas.width / 2, -capturedCanvas.height / 2);
       capturedCanvas.width = tmp.width; capturedCanvas.height = tmp.height;
       capturedCanvas.getContext("2d").drawImage(tmp, 0, 0);
-      runOmrPipeline(false);
+      runOmrPipeline(false, false);
     }
 
     btnRotatePhoto.addEventListener("click", rotateCapturedCanvas90);
-    btnRunOmr.addEventListener("click", () => runOmrPipeline(false));
+    btnRunOmr.addEventListener("click", () => runOmrPipeline(false, false));
+    btnForceGuideWarp.addEventListener("click", () => runOmrPipeline(false, true));
 
     function parseQrPayload(rawText) {
       if (!rawText) return null;
@@ -1191,7 +1266,6 @@
       return questionRows.slice(0, qCount);
     }
 
-    // Fallback por grelha calibrada quando contornos não atingem qCount
     function sampleGridFallback(grayMat, qCount, altCount, lastExam) {
       const cols = lastExam?.colsSetting && lastExam.colsSetting !== "auto"
         ? parseInt(lastExam.colsSetting, 10)
@@ -1243,7 +1317,7 @@
       return rows;
     }
 
-    function runOmrPipeline(isAuto = false) {
+    function runOmrPipeline(isAuto = false, forceGuideWarp = false) {
       const qrInfo = decodeQrFromCanvas(capturedCanvas);
       const savedKeys = loadSavedKeysMap();
       const selectedId = (qrInfo?.examId && savedKeys[qrInfo.examId]) ? qrInfo.examId : document.getElementById("omrExamSelect").value;
@@ -1264,8 +1338,8 @@
 
       const src = cv.imread(capturedCanvas);
       const dst = new cv.Mat();
-      const anchorRes = detectAnchorsAndCorners(src);
-      let modeLabel = "Redimensionado";
+      const anchorRes = forceGuideWarp ? null : detectAnchorsAndCorners(src);
+      let modeLabel = "Guia manual";
 
       if (anchorRes) {
         modeLabel = `${anchorRes.all.length} âncoras`;
@@ -1276,7 +1350,13 @@
         cv.warpPerspective(src, dst, M, new cv.Size(targetW, targetH));
         srcTri.delete(); dstTri.delete(); M.delete();
       } else {
-        cv.resize(src, dst, new cv.Size(targetW, targetH));
+        const gw = src.cols * 0.92, gh = src.rows * 0.74;
+        const gx = (src.cols - gw) / 2, gy = src.rows * 0.14;
+        const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [gx, gy, gx + gw, gy, gx, gy + gh, gx + gw, gy + gh]);
+        const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, targetW, 0, 0, targetH, targetW, targetH]);
+        const M = cv.getPerspectiveTransform(srcTri, dstTri);
+        cv.warpPerspective(src, dst, M, new cv.Size(targetW, targetH));
+        srcTri.delete(); dstTri.delete(); M.delete();
       }
       cv.imshow(warpedCanvas, dst);
 
