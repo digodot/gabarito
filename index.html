@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leitor OMR — Passos 1, 2, 3 e 4 (Live)</title>
+  <title>Leitor OMR — Passos 1 a 5</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
@@ -91,7 +91,7 @@
     .status { margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: 0.9rem; display: none; }
     .status.ok { display: block; background: #dcfce7; color: var(--success); border: 1px solid #86efac; }
     .status.err { display: block; background: #fee2e2; color: var(--danger); border: 1px solid #fca5a5; }
-    .table-wrap { max-height: 240px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 14px; }
+    .table-wrap { max-height: 260px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 14px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
     th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
     th { background: #f8fafc; position: sticky; top: 0; }
@@ -171,13 +171,13 @@
   <div class="container">
     <header>
       <h1>Leitor de Cartão-Resposta (OMR)</h1>
-      <p>Passo 1 (PDF) • Passo 2 (Gabarito) • Passo 3 (Câmera + Autodetecção) • Passo 4 (Leitura Óptica)</p>
+      <p>Passo 1 (PDF) • Passo 2 (Gabarito) • Passo 3 (Câmera) • Passo 4 (Leitura) • Passo 5 (Turma &amp; Exportação)</p>
     </header>
 
     <div class="tabs">
       <button type="button" class="tab-btn active" data-tab="step1">1. Gerador (PDF)</button>
       <button type="button" class="tab-btn" data-tab="step2">2. Gabarito</button>
-      <button type="button" class="tab-btn" data-tab="step3">3. Câmera &amp; Leitura</button>
+      <button type="button" class="tab-btn" data-tab="step3">3. Câmera &amp; Resultados</button>
     </div>
 
     <!-- ==================== PASSO 1 ==================== -->
@@ -314,7 +314,7 @@
       </div>
     </div>
 
-    <!-- ==================== PASSO 3 & 4 ==================== -->
+    <!-- ==================== PASSO 3, 4 & 5 ==================== -->
     <div id="panel-step3" class="tab-panel">
       <div class="card">
         <h2>3. Câmera e Autodetecção de Âncoras</h2>
@@ -372,7 +372,7 @@
       </div>
 
       <div class="card" id="omrResultCard" style="display:none;">
-        <h2>4. Resultado da Leitura Óptica</h2>
+        <h2>4. Resultado Individual da Leitura Óptica</h2>
         <div id="omrMetaInfo" class="hint"></div>
         <div class="kpi-grid">
           <div class="kpi"><strong id="kpiScore">-</strong><span>Nota (0–10)</span></div>
@@ -389,6 +389,32 @@
           </table>
         </div>
       </div>
+
+      <div class="card" id="classResultsCard">
+        <h2>5. Resultados da Turma &amp; Exportação</h2>
+        <div class="row-actions">
+          <button type="button" class="btn btn-success" id="btnExportClassXlsx">Exportar Turma (.xlsx)</button>
+          <button type="button" class="btn btn-secondary" id="btnExportClassCsv">Exportar CSV</button>
+          <button type="button" class="btn btn-danger" id="btnClearClassResults">Limpar Resultados</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nº</th>
+                <th>Aluno</th>
+                <th>Prova</th>
+                <th>Nota</th>
+                <th>Acertos</th>
+                <th>Disciplinas</th>
+                <th>Hora</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody id="classResultsTbody"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -398,6 +424,7 @@
     const { jsPDF } = window.jspdf;
     const STORAGE_KEYS = "omr_answer_keys_v1";
     const STORAGE_LAST_EXAM = "omr_last_exam_v1";
+    const STORAGE_RESULTS = "omr_class_results_v1";
 
     let opencvReady = false;
     function onOpenCvReady() {
@@ -413,6 +440,7 @@
       { name: "Matemática", count: 10 }
     ];
     let currentKeyAnswers = {};
+    let classResults = JSON.parse(localStorage.getItem(STORAGE_RESULTS) || "[]");
 
     document.getElementById("examDate").valueAsDate = new Date();
 
@@ -438,7 +466,7 @@
         btn.classList.add("active");
         document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
         if (btn.dataset.tab === "step2") { renderSavedKeysChips(); renderAnswerKeyEditor(); }
-        if (btn.dataset.tab === "step3") { refreshOmrExamSelect(); }
+        if (btn.dataset.tab === "step3") { refreshOmrExamSelect(); renderClassResults(); }
       });
     });
 
@@ -1108,6 +1136,16 @@
         ).join("");
         document.getElementById("omrResultCard").style.display = "block";
 
+        recordOmrResult({
+          examId: selectedId,
+          studentNum: qrInfo?.studentNum || null,
+          score,
+          hits,
+          gradedCount,
+          details,
+          qCount
+        });
+
         showStatus(camStatus, `Leitura concluída (${usedAnchors ? "perspectiva corrigida por âncoras" : "modo fallback"}).`);
         src.delete(); dst.delete(); gray.delete();
       } else {
@@ -1115,10 +1153,129 @@
       }
     }
 
+    // ==================== PASSO 5: TURMA & EXPORTAÇÃO ====================
+    function findStudentName(studentNum) {
+      if (!studentNum) return "Aluno não identificado";
+      const match = students.find((s) => Number(s.numero) === Number(studentNum));
+      return match ? match.nome : `Chamada ${String(studentNum).padStart(2, "0")}`;
+    }
+
+    function computeSubjectSummary(details, qCount) {
+      const lastExam = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null");
+      if (!lastExam?.useSubjects || !Array.isArray(lastExam.subjects) || lastExam.qCount !== qCount) {
+        return "-";
+      }
+      let ptr = 1;
+      const parts = [];
+      for (const subj of lastExam.subjects) {
+        const cnt = Math.max(1, parseInt(subj.count, 10) || 1);
+        const startQ = ptr, endQ = Math.min(qCount, ptr + cnt - 1);
+        ptr = endQ + 1;
+        if (startQ > qCount) break;
+        const slice = details.filter((d) => d.q >= startQ && d.q <= endQ && d.expected !== "*");
+        const hits = slice.filter((d) => d.statusLabel === "Correta").length;
+        parts.push(`${subj.name}: ${hits}/${slice.length || 1}`);
+      }
+      return parts.join(" | ") || "-";
+    }
+
+    function recordOmrResult({ examId, studentNum, score, hits, gradedCount, details, qCount }) {
+      const record = {
+        examId: examId || "PRV-001",
+        studentNum: studentNum || "",
+        studentName: findStudentName(studentNum),
+        score,
+        hitsText: gradedCount > 0 ? `${hits}/${gradedCount}` : "-",
+        subjectSummary: computeSubjectSummary(details, qCount),
+        updatedAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+      };
+
+      const idx = classResults.findIndex(
+        (r) => r.examId === record.examId && String(r.studentNum) === String(record.studentNum) && record.studentNum !== ""
+      );
+      if (idx >= 0) classResults[idx] = record;
+      else classResults.push(record);
+
+      classResults.sort((a, b) => (Number(a.studentNum) || 999) - (Number(b.studentNum) || 999));
+      localStorage.setItem(STORAGE_RESULTS, JSON.stringify(classResults));
+      renderClassResults();
+    }
+
+    function renderClassResults() {
+      const tbody = document.getElementById("classResultsTbody");
+      if (!tbody) return;
+      if (!classResults.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="hint">Nenhuma leitura registrada ainda.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = classResults.map((r, i) => `
+        <tr>
+          <td><strong>${r.studentNum ? String(r.studentNum).padStart(2, "0") : "-"}</strong></td>
+          <td>${r.studentName}</td>
+          <td>${r.examId}</td>
+          <td><strong>${r.score}</strong></td>
+          <td>${r.hitsText}</td>
+          <td>${r.subjectSummary}</td>
+          <td>${r.updatedAt}</td>
+          <td><button type="button" class="btn btn-danger" style="padding:5px 9px;font-size:0.78rem;" onclick="removeClassResult(${i})">Remover</button></td>
+        </tr>
+      `).join("");
+    }
+
+    function removeClassResult(index) {
+      classResults.splice(index, 1);
+      localStorage.setItem(STORAGE_RESULTS, JSON.stringify(classResults));
+      renderClassResults();
+    }
+
+    document.getElementById("btnClearClassResults").addEventListener("click", () => {
+      classResults = [];
+      localStorage.removeItem(STORAGE_RESULTS);
+      renderClassResults();
+    });
+
+    document.getElementById("btnExportClassXlsx").addEventListener("click", () => {
+      if (!classResults.length) return;
+      const rows = classResults.map((r) => ({
+        Numero: r.studentNum,
+        Aluno: r.studentName,
+        Prova: r.examId,
+        Nota: r.score,
+        Acertos: r.hitsText,
+        Disciplinas: r.subjectSummary,
+        Hora: r.updatedAt
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Resultados");
+      XLSX.writeFile(wb, "resultados_turma.xlsx");
+    });
+
+    document.getElementById("btnExportClassCsv").addEventListener("click", () => {
+      if (!classResults.length) return;
+      const header = ["Numero", "Aluno", "Prova", "Nota", "Acertos", "Disciplinas", "Hora"];
+      const lines = [
+        header.join(";"),
+        ...classResults.map((r) =>
+          [r.studentNum, r.studentName, r.examId, r.score, r.hitsText, r.subjectSummary, r.updatedAt]
+            .map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`)
+            .join(";")
+        )
+      ];
+      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "resultados_turma.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
     renderSubjects();
     renderSavedKeysChips();
     renderAnswerKeyEditor();
     refreshOmrExamSelect();
+    renderClassResults();
   </script>
 </body>
 </html>
