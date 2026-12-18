@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leitor OMR — Âncoras Reformuladas + Guia Manual (PWA)</title>
+  <title>Leitor OMR — ROI de Âncoras + Homografia RANSAC (PWA)</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1d4ed8" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -128,7 +128,7 @@
       display: flex; flex-direction: column; justify-content: flex-end; padding: 14px;
     }
     .guide-grid-box {
-      position: relative; width: 92%; height: 74%; margin: 0 auto 28px auto;
+      position: relative; width: 88%; height: 70%; margin: 0 auto 28px auto;
       border: 2px dashed rgba(255, 255, 255, 0.45); border-radius: 6px;
       box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.24);
     }
@@ -178,7 +178,7 @@
   <div class="container">
     <header>
       <h1>Leitor de Cartão-Resposta (OMR)</h1>
-      <p>Âncoras Reformuladas (CLAHE + Otsu + Quiet Zone) + Guia Manual • Passos 1 a 6 (PWA)</p>
+      <p>ROI Guiada + Homografia RANSAC + Fallback por Grelha • Passos 1 a 6 (PWA)</p>
     </header>
 
     <div class="tabs">
@@ -335,7 +335,7 @@
               <div class="corner tl"></div><div class="corner tr"></div>
               <div class="corner bl"></div><div class="corner br"></div>
             </div>
-            <div class="guide-label">Preencha o quadro com a folha impressa (sem reflexo/tela)</div>
+            <div class="guide-label">Alinhe as âncoras do cartão nas janelas do guia (sem reflexo/tela)</div>
           </div>
         </div>
 
@@ -443,7 +443,7 @@
     function onOpenCvReady() {
       opencvReady = true;
       const el = document.getElementById("cvStatusText");
-      if (el) el.textContent = "OpenCV.js pronto! Detecção de âncoras reformulada ativa.";
+      if (el) el.textContent = "OpenCV.js pronto! ROI guiada + homografia RANSAC ativas.";
     }
 
     // Bip sonoro nativo via Web Audio API
@@ -707,9 +707,7 @@
           anchorPairs === 1 ? topAnchorY : topAnchorY + ((bottomAnchorY - topAnchorY) * k) / (anchorPairs - 1)
         );
         const anchorXs = [gridLeft - anchorSize - 0.8];
-        for (let c = 1; c < cols; c++) {
-          anchorXs.push(gridLeft + c * colWidth - anchorSize / 2);
-        }
+        for (let c = 1; c < cols; c++) anchorXs.push(gridLeft + c * colWidth - anchorSize / 2);
         anchorXs.push(gridRight + 0.8);
 
         for (let i = 0; i < students.length; i++) {
@@ -735,9 +733,7 @@
 
           doc.setFillColor(0, 0, 0);
           for (const ay of anchorYs) {
-            for (const ax of anchorXs) {
-              doc.rect(ax, ay, anchorSize, anchorSize, "F");
-            }
+            for (const ax of anchorXs) doc.rect(ax, ay, anchorSize, anchorSize, "F");
           }
 
           let qVisualIdx = 0;
@@ -867,7 +863,7 @@
     document.getElementById("keyNumQuestions").addEventListener("change", renderAnswerKeyEditor);
     document.getElementById("keyNumAlternatives").addEventListener("change", renderAnswerKeyEditor);
 
-    // ==================== PASSO 3 & 4: CÂMERA + DETECÇÃO REFORMULADA ====================
+    // ==================== PASSO 3 & 4: ROI GUIADA + RANSAC ====================
     let camStream = null, torchOn = false;
     let liveDetectTimer = null, smoothedCorners = null, stableFrames = 0;
     let lastAutoKey = "", autoCooldownUntil = 0, resumeTrackTimer = null;
@@ -904,141 +900,108 @@
       return true;
     }
 
-    function scoreAnchorCandidate(grayMat, rect, area) {
-      const ratio = rect.width / rect.height;
-      if (ratio < 0.65 || ratio > 1.48) return null;
+    function findBestAnchorInWindow(grayMat, winRect) {
+      const x0 = Math.max(0, Math.floor(winRect.x));
+      const y0 = Math.max(0, Math.floor(winRect.y));
+      const x1 = Math.min(grayMat.cols, Math.ceil(winRect.x + winRect.w));
+      const y1 = Math.min(grayMat.rows, Math.ceil(winRect.y + winRect.h));
+      if (x1 - x0 < 12 || y1 - y0 < 12) return null;
 
-      const extent = area / Math.max(1, rect.width * rect.height);
-      if (extent < 0.55) return null;
-
-      const roi = grayMat.roi(rect);
-      const meanInner = cv.mean(roi)[0];
-      roi.delete();
-      if (meanInner > 115) return null;
-
-      const pad = Math.max(2, Math.round(Math.min(rect.width, rect.height) * 0.55));
-      const ox = Math.max(0, rect.x - pad);
-      const oy = Math.max(0, rect.y - pad);
-      const ow = Math.min(grayMat.cols - ox, rect.width + pad * 2);
-      const oh = Math.min(grayMat.rows - oy, rect.height + pad * 2);
-
-      const outer = grayMat.roi(new cv.Rect(ox, oy, ow, oh));
-      const meanOuter = cv.mean(outer)[0];
-      outer.delete();
-
-      const contrast = meanOuter - meanInner;
-      if (contrast < 35) return null;
-
-      const cx = rect.x + rect.width / 2;
-      const cy = rect.y + rect.height / 2;
-      const score = contrast * extent * (1 - Math.abs(1 - ratio));
-      return { cx, cy, area, rect, score };
-    }
-
-    function clusterByAxis(points, axis, tolerance) {
-      const sorted = [...points].sort((a, b) => a[axis] - b[axis]);
-      const clusters = [];
-      for (const p of sorted) {
-        const last = clusters[clusters.length - 1];
-        if (!last || Math.abs(last.center - p[axis]) > tolerance) {
-          clusters.push({ center: p[axis], items: [p] });
-        } else {
-          last.items.push(p);
-          last.center = last.items.reduce((s, it) => s + it[axis], 0) / last.items.length;
-        }
-      }
-      return clusters;
-    }
-
-    function fitLineY(pts) {
-      if (pts.length < 2) return null;
-      let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
-      for (const p of pts) {
-        sumX += p.cx; sumY += p.cy; sumXY += p.cx * p.cy; sumXX += p.cx * p.cx;
-      }
-      const n = pts.length;
-      const denom = n * sumXX - sumX * sumX;
-      if (Math.abs(denom) < 1e-5) return null;
-      return { m: (n * sumXY - sumX * sumY) / denom, b: (sumY - ((n * sumXY - sumX * sumY) / denom) * sumX) / n };
-    }
-
-    function detectAnchorsAndCorners(srcMat) {
-      const gray = new cv.Mat();
-      const clahe = new cv.CLAHE(2.0, new cv.Size(8, 8));
-      const eq = new cv.Mat();
+      const roi = grayMat.roi(new cv.Rect(x0, y0, x1 - x0, y1 - y0));
       const blur = new cv.Mat();
-      const otsu = new cv.Mat();
-      const adapt = new cv.Mat();
-      const combined = new cv.Mat();
-      const kernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
-
-      cv.cvtColor(srcMat, gray, cv.COLOR_RGBA2GRAY);
-      clahe.apply(gray, eq);
-      cv.GaussianBlur(eq, blur, new cv.Size(3, 3), 0);
-
-      cv.threshold(blur, otsu, 0, 255, cv.THRESH_BINARY_INV + cv.THRESH_OTSU);
-      cv.adaptiveThreshold(blur, adapt, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 31, 12);
-      cv.bitwise_and(otsu, adapt, combined);
-      cv.morphologyEx(combined, combined, cv.MORPH_CLOSE, kernel);
-
+      const bw = new cv.Mat();
       const contours = new cv.MatVector();
       const hierarchy = new cv.Mat();
-      cv.findContours(combined, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
 
-      const imgArea = srcMat.rows * srcMat.cols;
-      const minSide = Math.max(4, Math.min(srcMat.cols, srcMat.rows) * 0.008);
-      const maxSide = Math.min(srcMat.cols, srcMat.rows) * 0.09;
+      cv.GaussianBlur(roi, blur, new cv.Size(3, 3), 0);
+      cv.threshold(blur, bw, 0, 255, cv.THRESH_BINARY_INV + cv.THRESH_OTSU);
+      cv.findContours(bw, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
 
-      const candidates = [];
+      let best = null;
+      const roiArea = roi.rows * roi.cols;
+
       for (let i = 0; i < contours.size(); i++) {
         const cnt = contours.get(i);
-        const rect = cv.boundingRect(cnt);
-        if (rect.width < minSide || rect.height < minSide || rect.width > maxSide || rect.height > maxSide) continue;
         const area = cv.contourArea(cnt);
-        if (area < imgArea * 0.00002 || area > imgArea * 0.025) continue;
+        if (area < roiArea * 0.004 || area > roiArea * 0.14) continue;
 
-        const scored = scoreAnchorCandidate(gray, rect, area);
-        if (scored) candidates.push(scored);
+        const rect = cv.boundingRect(cnt);
+        const ratio = rect.width / Math.max(1, rect.height);
+        if (ratio < 0.6 || ratio > 1.65) continue;
+
+        const solidity = area / Math.max(1, rect.width * rect.height);
+        if (solidity < 0.55) continue;
+
+        const m = cv.moments(cnt);
+        if (!m.m00) continue;
+        const cx = x0 + m.m10 / m.m00;
+        const cy = y0 + m.m01 / m.m00;
+
+        const pad = Math.max(3, Math.round(Math.max(rect.width, rect.height) * 0.7));
+        const ox = Math.max(0, x0 + rect.x - pad);
+        const oy = Math.max(0, y0 + rect.y - pad);
+        const ow = Math.min(grayMat.cols - ox, rect.width + pad * 2);
+        const oh = Math.min(grayMat.rows - oy, rect.height + pad * 2);
+
+        const innerMat = grayMat.roi(new cv.Rect(x0 + rect.x, y0 + rect.y, rect.width, rect.height));
+        const outerMat = grayMat.roi(new cv.Rect(ox, oy, ow, oh));
+        const innerMean = cv.mean(innerMat)[0];
+        const outerMean = cv.mean(outerMat)[0];
+        innerMat.delete();
+        outerMat.delete();
+
+        const contrast = outerMean - innerMean;
+        if (innerMean > 120 || contrast < 32) continue;
+
+        const score = contrast * solidity * (1 - Math.min(0.6, Math.abs(1 - ratio)));
+        if (!best || score > best.score) best = { cx, cy, score, area };
       }
 
-      gray.delete(); eq.delete(); blur.delete(); otsu.delete(); adapt.delete();
-      combined.delete(); kernel.delete(); contours.delete(); hierarchy.delete();
-      clahe.delete();
+      roi.delete(); blur.delete(); bw.delete(); contours.delete(); hierarchy.delete();
+      return best;
+    }
 
-      if (candidates.length < 4) return null;
+    function detectAnchorsRoi(srcMat) {
+      const gray = new cv.Mat();
+      const clahe = new cv.CLAHE(2.2, new cv.Size(8, 8));
+      const eq = new cv.Mat();
+      cv.cvtColor(srcMat, gray, cv.COLOR_RGBA2GRAY);
+      clahe.apply(gray, eq);
 
-      const tolY = Math.max(14, srcMat.rows * 0.035);
-      const rowClusters = clusterByAxis(candidates, "cy", tolY).filter((c) => c.items.length >= 2);
-      if (rowClusters.length < 2) return null;
+      const w = eq.cols, h = eq.rows;
+      const boxX = w * 0.06, boxY = h * 0.14, boxW = w * 0.88, boxH = h * 0.70;
+      const winW = w * 0.18, winH = h * 0.14;
 
-      const topRow = rowClusters[0].items;
-      const bottomRow = rowClusters[rowClusters.length - 1].items;
+      const specs = [
+        { key: "tl", tx: 40, ty: 40, x: boxX - winW * 0.25, y: boxY - winH * 0.25, w: winW, h: winH },
+        { key: "tr", tx: 960, ty: 40, x: boxX + boxW - winW * 0.75, y: boxY - winH * 0.25, w: winW, h: winH },
+        { key: "bl", tx: 40, ty: 1374, x: boxX - winW * 0.25, y: boxY + boxH - winH * 0.75, w: winW, h: winH },
+        { key: "br", tx: 960, ty: 1374, x: boxX + boxW - winW * 0.75, y: boxY + boxH - winH * 0.75, w: winW, h: winH },
+        { key: "ml", tx: 40, ty: 707, x: boxX - winW * 0.25, y: boxY + boxH * 0.43, w: winW, h: winH },
+        { key: "mr", tx: 960, ty: 707, x: boxX + boxW - winW * 0.75, y: boxY + boxH * 0.43, w: winW, h: winH }
+      ];
 
-      const allRows = rowClusters.flatMap((c) => c.items);
-      const line = fitLineY(allRows);
-      const filteredTop = line
-        ? topRow.filter((p) => Math.abs(p.cy - (line.m * p.cx + line.b)) < srcMat.rows * 0.28)
-        : topRow;
-      const topPool = filteredTop.length >= 2 ? filteredTop : topRow;
-      const bottomPool = bottomRow.length >= 2 ? bottomRow : bottomRow;
+      const found = {};
+      const pairs = [];
+      const all = [];
 
-      topPool.sort((a, b) => a.cx - b.cx);
-      bottomPool.sort((a, b) => a.cx - b.cx);
+      for (const s of specs) {
+        const pt = findBestAnchorInWindow(eq, s);
+        if (pt) {
+          found[s.key] = pt;
+          all.push(pt);
+          pairs.push({ srcX: pt.cx, srcY: pt.cy, dstX: s.tx, dstY: s.ty });
+        }
+      }
 
-      const tl = topPool[0];
-      const tr = topPool[topPool.length - 1];
-      const bl = bottomPool[0];
-      const br = bottomPool[bottomPool.length - 1];
+      gray.delete(); eq.delete(); clahe.delete();
 
-      const quadW = ((tr.cx - tl.cx) + (br.cx - bl.cx)) / 2;
-      const quadH = ((bl.cy - tl.cy) + (br.cy - tr.cy)) / 2;
-      if (quadW < srcMat.cols * 0.30 || quadH < srcMat.rows * 0.16) return null;
-
-      const innerAnchors = candidates.filter(
-        (p) => p.cx > tl.cx + 10 && p.cx < tr.cx - 10 && p.cy >= tl.cy - tolY && p.cy <= bl.cy + tolY
-      );
-
-      return { corners: [tl, tr, bl, br], all: [tl, tr, bl, br, ...innerAnchors] };
+      if (!found.tl || !found.tr || !found.bl || !found.br) return null;
+      return {
+        corners: [found.tl, found.tr, found.bl, found.br],
+        pairs,
+        all
+      };
     }
 
     function startLiveAnchorTracking() {
@@ -1059,7 +1022,7 @@
         ctx.clearRect(0, 0, overlay.width, overlay.height);
 
         let src, res;
-        try { src = cv.imread(work); res = detectAnchorsAndCorners(src); }
+        try { src = cv.imread(work); res = detectAnchorsRoi(src); }
         finally { if (src) src.delete(); }
 
         if (!res) { stableFrames = 0; smoothedCorners = null; return; }
@@ -1069,7 +1032,7 @@
         ctx.save();
         ctx.fillStyle = "#22c55e";
         for (const a of res.all) {
-          ctx.beginPath(); ctx.arc(a.cx * sx, a.cy * sy, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(a.cx * sx, a.cy * sy, 4.5, 0, Math.PI * 2); ctx.fill();
         }
         ctx.restore();
 
@@ -1085,7 +1048,7 @@
         ctx.restore();
 
         stableFrames++;
-        if (chkAutoCapture.checked && stableFrames >= 4 && !btnCapture.disabled && Date.now() >= autoCooldownUntil) {
+        if (chkAutoCapture.checked && stableFrames >= 3 && !btnCapture.disabled && Date.now() >= autoCooldownUntil) {
           stableFrames = 0;
           stopLiveAnchorTracking();
           captureAndProcess(true);
@@ -1114,10 +1077,14 @@
       try {
         camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 1920 } }, audio: false });
         cameraVideo.srcObject = camStream; btnStartCam.disabled = true; btnStopCam.disabled = false; btnCapture.disabled = false;
-        const caps = camStream.getVideoTracks()[0].getCapabilities?.() || {};
+        const track = camStream.getVideoTracks()[0];
+        const caps = track.getCapabilities?.() || {};
         if (caps.torch) btnTorch.style.display = "inline-flex";
+        if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous")) {
+          track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+        }
         startLiveAnchorTracking();
-        showStatus(camStatus, "Câmera ativa! Posicione o cartão até acenderem os pontos verdes.");
+        showStatus(camStatus, "Câmera ativa! Posicione as âncoras nas janelas do guia.");
       } catch (err) { showStatus(camStatus, "Erro ao abrir câmera: " + err.message, true); }
     });
 
@@ -1338,19 +1305,30 @@
 
       const src = cv.imread(capturedCanvas);
       const dst = new cv.Mat();
-      const anchorRes = forceGuideWarp ? null : detectAnchorsAndCorners(src);
+      const anchorRes = forceGuideWarp ? null : detectAnchorsRoi(src);
       let modeLabel = "Guia manual";
 
-      if (anchorRes) {
-        modeLabel = `${anchorRes.all.length} âncoras`;
-        const [tl, tr, bl, br] = anchorRes.corners;
-        const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [tl.cx, tl.cy, tr.cx, tr.cy, bl.cx, bl.cy, br.cx, br.cy]);
-        const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [40, 40, targetW - 40, 40, 40, targetH - 40, targetW - 40, targetH - 40]);
-        const M = cv.getPerspectiveTransform(srcTri, dstTri);
-        cv.warpPerspective(src, dst, M, new cv.Size(targetW, targetH));
-        srcTri.delete(); dstTri.delete(); M.delete();
+      if (anchorRes && anchorRes.pairs.length >= 4) {
+        modeLabel = `RANSAC (${anchorRes.pairs.length} âncoras)`;
+        const flatSrc = anchorRes.pairs.flatMap((p) => [p.srcX, p.srcY]);
+        const flatDst = anchorRes.pairs.flatMap((p) => [p.dstX, p.dstY]);
+        const srcPts = cv.matFromArray(anchorRes.pairs.length, 1, cv.CV_32FC2, flatSrc);
+        const dstPts = cv.matFromArray(anchorRes.pairs.length, 1, cv.CV_32FC2, flatDst);
+        const H = cv.findHomography(srcPts, dstPts, cv.RANSAC, 5.0);
+        if (H && !H.empty()) {
+          cv.warpPerspective(src, dst, H, new cv.Size(targetW, targetH));
+          H.delete();
+        } else {
+          const [tl, tr, bl, br] = anchorRes.corners;
+          const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [tl.cx, tl.cy, tr.cx, tr.cy, bl.cx, bl.cy, br.cx, br.cy]);
+          const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [40, 40, targetW - 40, 40, 40, targetH - 40, targetW - 40, targetH - 40]);
+          const M = cv.getPerspectiveTransform(srcTri, dstTri);
+          cv.warpPerspective(src, dst, M, new cv.Size(targetW, targetH));
+          srcTri.delete(); dstTri.delete(); M.delete();
+        }
+        srcPts.delete(); dstPts.delete();
       } else {
-        const gw = src.cols * 0.92, gh = src.rows * 0.74;
+        const gw = src.cols * 0.88, gh = src.rows * 0.70;
         const gx = (src.cols - gw) / 2, gy = src.rows * 0.14;
         const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [gx, gy, gx + gw, gy, gx, gy + gh, gx + gw, gy + gh]);
         const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, targetW, 0, 0, targetH, targetW, targetH]);
