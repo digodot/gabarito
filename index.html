@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leitor OMR — Fluxo QR -> Foto da Grade (PWA)</title>
+  <title>Leitor OMR — Detecção Automática de Grade (PWA)</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1d4ed8" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -56,7 +56,6 @@
     .hint { font-size: 0.85rem; color: var(--muted); margin-top: 6px; }
     #qr-hidden { position: absolute; left: -9999px; top: -9999px; }
 
-    /* Etapa Banner */
     .stage-banner {
       display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
       padding: 12px 14px; border-radius: 10px; margin-bottom: 14px;
@@ -66,9 +65,7 @@
     .stage-pill { font-size: 0.78rem; font-weight: 800; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; background: var(--primary); color: #fff; }
     .stage-banner.ready .stage-pill { background: var(--success); }
 
-    /* Passo 2 */
     .key-section { border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-bottom: 14px; background: #f8fafc; }
-    .key-section-title { font-weight: 700; margin-bottom: 10px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
     .key-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
     .key-item { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .key-q { font-weight: 700; font-size: 0.88rem; min-width: 34px; }
@@ -79,7 +76,6 @@
     .saved-keys { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
     .chip { padding: 6px 10px; border-radius: 999px; background: #e2e8f0; font-size: 0.82rem; cursor: pointer; border: none; }
 
-    /* Passo 3 */
     .camera-wrap { position: relative; width: 100%; max-width: 480px; margin: 0 auto; aspect-ratio: 3 / 4; background: #0f172a; border-radius: 12px; overflow: hidden; border: 2px solid #cbd5e1; }
     #cameraVideo { width: 100%; height: 100%; object-fit: cover; display: block; }
     .guide-overlay { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 16px; }
@@ -105,7 +101,7 @@
   <div class="container">
     <header>
       <h1>Leitor de Cartão-Resposta (OMR)</h1>
-      <p>Etapa 1: QR Code do Aluno → Etapa 2: Foto da Grade → Conferência pelo Gabarito Oficial</p>
+      <p>Etapa 1: QR Code do Aluno → Etapa 2: Detecção Automática da Grade → Conferência Oficial</p>
     </header>
 
     <div class="tabs">
@@ -127,51 +123,27 @@
           <div><label for="numQuestions">Total de Questões (5 a 80)</label><input type="number" id="numQuestions" min="5" max="80" value="30" /></div>
           <div>
             <label for="numAlternatives">Alternativas por Questão</label>
-            <select id="numAlternatives">
-              <option value="4">4 alternativas (A a D)</option>
-              <option value="5" selected>5 alternativas (A a E)</option>
-            </select>
+            <select id="numAlternatives"><option value="4">4 alternativas (A a D)</option><option value="5" selected>5 alternativas (A a E)</option></select>
           </div>
           <div>
             <label for="splitBySubject">Separar por Disciplina?</label>
-            <select id="splitBySubject">
-              <option value="no">Não (prova única)</option>
-              <option value="yes" selected>Sim (blocos por disciplina)</option>
-            </select>
+            <select id="splitBySubject"><option value="no">Não (prova única)</option><option value="yes" selected>Sim (blocos por disciplina)</option></select>
           </div>
           <div>
             <label for="layoutCols">Colunas no Cartão</label>
-            <select id="layoutCols">
-              <option value="auto" selected>Automático</option>
-              <option value="1">1 coluna</option>
-              <option value="2">2 colunas</option>
-              <option value="3">3 colunas</option>
-              <option value="4">4 colunas</option>
-            </select>
+            <select id="layoutCols"><option value="auto" selected>Automático</option><option value="1">1 coluna</option><option value="2">2 colunas</option><option value="3">3 colunas</option><option value="4">4 colunas</option></select>
           </div>
           <div>
             <label for="rowStyle">Sombreamento das Linhas</label>
-            <select id="rowStyle">
-              <option value="zebra" selected>Zebra</option>
-              <option value="line">Linha guia</option>
-              <option value="clean">Sem sombreamento</option>
-            </select>
+            <select id="rowStyle"><option value="zebra" selected>Zebra</option><option value="line">Linha guia</option><option value="clean">Sem sombreamento</option></select>
           </div>
           <div>
             <label for="bubbleScale">Tamanho das Bolinhas</label>
-            <select id="bubbleScale">
-              <option value="0.85">Compacto</option>
-              <option value="1" selected>Padrão</option>
-              <option value="1.15">Maior</option>
-            </select>
+            <select id="bubbleScale"><option value="0.85">Compacto</option><option value="1" selected>Padrão</option><option value="1.15">Maior</option></select>
           </div>
           <div>
             <label for="rowSpacing">Espaçamento Vertical</label>
-            <select id="rowSpacing">
-              <option value="0.88">Mais compacto</option>
-              <option value="1" selected>Padrão</option>
-              <option value="1.15">Mais espaçado</option>
-            </select>
+            <select id="rowSpacing"><option value="0.88">Mais compacto</option><option value="1" selected>Padrão</option><option value="1.15">Mais espaçado</option></select>
           </div>
         </div>
 
@@ -215,10 +187,7 @@
         <div class="grid">
           <div><label for="keyExamId">Código da Prova</label><input type="text" id="keyExamId" value="PRV-001" /></div>
           <div><label for="keyNumQuestions">Questões</label><input type="number" id="keyNumQuestions" min="5" max="80" value="30" /></div>
-          <div>
-            <label for="keyNumAlternatives">Alternativas</label>
-            <select id="keyNumAlternatives"><option value="4">A a D</option><option value="5" selected>A a E</option></select>
-          </div>
+          <div><label for="keyNumAlternatives">Alternativas</label><select id="keyNumAlternatives"><option value="4">A a D</option><option value="5" selected>A a E</option></select></div>
         </div>
         <div class="row-actions">
           <button type="button" class="btn btn-secondary" id="btnSyncFromStep1">Puxar do Passo 1</button>
@@ -280,7 +249,7 @@
 
         <div class="grid" style="margin-top:14px;">
           <div><label for="omrExamSelect">Gabarito Oficial</label><select id="omrExamSelect"></select></div>
-          <div><label for="omrThreshold">Sensibilidade (% escuro)</label><input type="number" id="omrThreshold" min="15" max="85" value="38" /></div>
+          <div><label for="omrThreshold">Sensibilidade (% escuro)</label><input type="number" id="omrThreshold" min="15" max="85" value="40" /></div>
           <div><label for="gridOffsetX">Ajuste Horizontal Grade (%)</label><input type="number" id="gridOffsetX" min="-15" max="15" value="0" /></div>
           <div><label for="gridOffsetY">Ajuste Vertical Grade (%)</label><input type="number" id="gridOffsetY" min="-15" max="15" value="0" /></div>
         </div>
@@ -325,7 +294,7 @@
     const { jsPDF } = window.jspdf;
     const STORAGE_KEYS = "omr_answer_keys_v1", STORAGE_LAST_EXAM = "omr_last_exam_v1", STORAGE_RESULTS = "omr_class_results_v1";
     let opencvReady = false;
-    function onOpenCvReady() { opencvReady = true; document.getElementById("cvStatusText").textContent = "OpenCV.js pronto!"; }
+    function onOpenCvReady() { opencvReady = true; document.getElementById("cvStatusText").textContent = "OpenCV.js pronto! Detecção automática de bordas ativa."; }
 
     let audioCtx = null;
     function playBeep(type = "ok") {
@@ -347,53 +316,37 @@
     let subjects = [{ name: "Química", count: 10 }, { name: "Física", count: 10 }, { name: "Matemática", count: 10 }];
     let currentKeyAnswers = {};
     let classResults = JSON.parse(localStorage.getItem(STORAGE_RESULTS) || "[]");
-    let lockedStudent = null; // { examId, studentNum, qCount, altCount }
-    let scanStage = "qr"; // "qr" | "bubbles"
+    let lockedStudent = null;
+    let scanStage = "qr";
     let activeReading = { examId: "PRV-001", studentNum: null, qCount: 30, altCount: 5, details: [] };
 
     document.getElementById("examDate").valueAsDate = new Date();
 
     function updateStageUI() {
-      const banner = document.getElementById("stageBanner");
-      const pill = document.getElementById("stagePill");
-      const title = document.getElementById("stageTitle");
-      const sub = document.getElementById("stageSubtitle");
-      const qrBox = document.getElementById("guideQrBox");
-      const gridBox = document.getElementById("guideGridBox");
-      const gLabel = document.getElementById("guideLabel");
-
+      const banner = document.getElementById("stageBanner"), pill = document.getElementById("stagePill"), title = document.getElementById("stageTitle"), sub = document.getElementById("stageSubtitle");
+      const qrBox = document.getElementById("guideQrBox"), gridBox = document.getElementById("guideGridBox"), gLabel = document.getElementById("guideLabel");
       if (!lockedStudent || scanStage === "qr") {
-        banner.classList.remove("ready");
-        pill.textContent = "Etapa 1 de 2";
-        title.textContent = "Escaneie o QR Code do aluno";
+        banner.classList.remove("ready"); pill.textContent = "Etapa 1 de 2"; title.textContent = "Escaneie o QR Code do aluno";
         sub.textContent = "Assim que o QR for lido, o sistema libera a foto apenas da grade.";
-        qrBox.style.display = "block"; gridBox.style.display = "none";
-        gLabel.textContent = "Etapa 1: Enquadre o QR Code do aluno";
+        qrBox.style.display = "block"; gridBox.style.display = "none"; gLabel.textContent = "Etapa 1: Enquadre o QR Code do aluno";
       } else {
-        banner.classList.add("ready");
-        pill.textContent = "Etapa 2 de 2";
+        banner.classList.add("ready"); pill.textContent = "Etapa 2 de 2";
         title.textContent = `Aluno identificado: Nº ${String(lockedStudent.studentNum).padStart(2, "0")} — ${findStudentName(lockedStudent.studentNum)} (${lockedStudent.examId})`;
-        sub.textContent = "Agora tire uma foto apenas da grade de respostas para comparar com o gabarito oficial.";
-        qrBox.style.display = "none"; gridBox.style.display = "block";
-        gLabel.textContent = "Etapa 2: Enquadre a grade de bolinhas e tire a foto";
+        sub.textContent = "Agora tire uma foto da grade de respostas; as bordas serão detectadas automaticamente.";
+        qrBox.style.display = "none"; gridBox.style.display = "block"; gLabel.textContent = "Etapa 2: Enquadre a grade de bolinhas e tire a foto";
       }
     }
 
     document.getElementById("btnResetStudent").addEventListener("click", () => {
-      lockedStudent = null;
-      scanStage = "qr";
-      updateStageUI();
-      if (camStream) startQrLoop();
+      lockedStudent = null; scanStage = "qr"; updateStageUI(); if (camStream) startQrLoop();
     });
 
-    // Tabs
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (btn.dataset.tab !== "step3") stopCamera();
         document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
         document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-        btn.classList.add("active");
-        document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+        btn.classList.add("active"); document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
         if (btn.dataset.tab === "step2") { renderSavedKeysChips(); renderAnswerKeyEditor(); }
         if (btn.dataset.tab === "step3") { refreshOmrExamSelect(); renderClassResults(); updateStageUI(); }
       });
@@ -406,12 +359,9 @@
     function saveExamMetaToStorage() {
       localStorage.setItem(STORAGE_LAST_EXAM, JSON.stringify({
         examId: (document.getElementById("examId").value.trim() || "PRV-001").toUpperCase(),
-        qCount: parseInt(numQuestionsEl.value, 10) || 30,
-        altCount: parseInt(document.getElementById("numAlternatives").value, 10) || 5,
-        useSubjects: splitBySubjectEl.value === "yes",
-        colsSetting: document.getElementById("layoutCols").value,
-        rowSpacing: parseFloat(document.getElementById("rowSpacing").value) || 1,
-        subjects
+        qCount: parseInt(numQuestionsEl.value, 10) || 30, altCount: parseInt(document.getElementById("numAlternatives").value, 10) || 5,
+        useSubjects: splitBySubjectEl.value === "yes", colsSetting: document.getElementById("layoutCols").value,
+        rowSpacing: parseFloat(document.getElementById("rowSpacing").value) || 1, subjects
       }));
     }
     function renderSubjects() {
@@ -456,8 +406,7 @@
         const wb = XLSX.read(new Uint8Array(evt.target.result), { type: "array" });
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
         students = rows.map((row, idx) => {
-          const ks = Object.keys(row);
-          const nk = ks.find((k) => /num|nº|n°|chamada/i.test(k)), nm = ks.find((k) => /nome|aluno/i.test(k));
+          const ks = Object.keys(row), nk = ks.find((k) => /num|nº|n°|chamada/i.test(k)), nm = ks.find((k) => /nome|aluno/i.test(k));
           const nome = nm ? String(row[nm]).trim() : "";
           return nome ? { numero: parseInt(nk ? row[nk] : idx + 1, 10) || (idx + 1), nome } : null;
         }).filter(Boolean).sort((a, b) => a.numero - b.numero);
@@ -477,8 +426,7 @@
       if (!useSubjects) return Array.from({ length: qCount }, (_, i) => ({ type: "question", qNum: i + 1 }));
       const entries = []; let qNum = 1;
       for (const s of subjList) {
-        const cnt = Math.max(1, parseInt(s.count, 10) || 1);
-        const st = qNum, en = Math.min(qCount, qNum + cnt - 1);
+        const cnt = Math.max(1, parseInt(s.count, 10) || 1), st = qNum, en = Math.min(qCount, qNum + cnt - 1);
         if (qNum > qCount) break;
         entries.push({ type: "header", label: `${(s.name || "Disciplina").toUpperCase()} (${st}-${en})` });
         for (let q = st; q <= en; q++) { entries.push({ type: "question", qNum: q }); qNum++; }
@@ -488,55 +436,38 @@
     }
 
     btnGeneratePdf.addEventListener("click", async () => {
-      const schoolName = document.getElementById("schoolName").value.trim() || "Escola";
-      const examTitle = document.getElementById("examTitle").value.trim() || "Avaliação";
-      const examId = (document.getElementById("examId").value.trim() || "PRV-001").toUpperCase();
-      const className = document.getElementById("className").value.trim() || "-";
-      const qCount = parseInt(numQuestionsEl.value, 10) || 30;
-      const altCount = parseInt(document.getElementById("numAlternatives").value, 10) || 5;
-      const useSubjects = splitBySubjectEl.value === "yes";
-      const colsSetting = document.getElementById("layoutCols").value;
-      const rowStyle = document.getElementById("rowStyle").value;
-      const bubbleScale = parseFloat(document.getElementById("bubbleScale").value) || 1;
-      const rowSpacing = parseFloat(document.getElementById("rowSpacing").value) || 1;
+      const schoolName = document.getElementById("schoolName").value.trim() || "Escola", examTitle = document.getElementById("examTitle").value.trim() || "Avaliação";
+      const examId = (document.getElementById("examId").value.trim() || "PRV-001").toUpperCase(), className = document.getElementById("className").value.trim() || "-";
+      const qCount = parseInt(numQuestionsEl.value, 10) || 30, altCount = parseInt(document.getElementById("numAlternatives").value, 10) || 5;
+      const useSubjects = splitBySubjectEl.value === "yes", colsSetting = document.getElementById("layoutCols").value, rowStyle = document.getElementById("rowStyle").value;
+      const bubbleScale = parseFloat(document.getElementById("bubbleScale").value) || 1, rowSpacing = parseFloat(document.getElementById("rowSpacing").value) || 1;
       saveExamMetaToStorage();
-      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-      const letters = ["A", "B", "C", "D", "E"].slice(0, altCount);
-      const entries = buildQuestionEntries(qCount, useSubjects);
+      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" }), letters = ["A", "B", "C", "D", "E"].slice(0, altCount), entries = buildQuestionEntries(qCount, useSubjects);
       const cols = colsSetting === "auto" ? (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4))) : parseInt(colsSetting, 10);
-      const rowsPerCol = Math.ceil(entries.length / cols);
-      const gridLeft = 18, gridRight = 192, gridTop = 74, gridBottom = 276;
-      const colWidth = (gridRight - gridLeft) / cols;
-      const rowHeight = Math.min(9.4, Math.min(8.0, (gridBottom - gridTop - 14) / Math.max(1, rowsPerCol)) * rowSpacing);
+      const rowsPerCol = Math.ceil(entries.length / cols), gridLeft = 18, gridRight = 192, gridTop = 74, gridBottom = 276;
+      const colWidth = (gridRight - gridLeft) / cols, rowHeight = Math.min(9.4, Math.min(8.0, (gridBottom - gridTop - 14) / Math.max(1, rowsPerCol)) * rowSpacing);
       const bubbleRadius = (cols >= 4 ? 2.0 : (cols === 3 ? 2.3 : 2.7)) * bubbleScale;
 
       for (let i = 0; i < students.length; i++) {
-        const s = students[i];
-        if (i > 0) doc.addPage();
-        doc.rect(12, 10, 186, 52);
-        doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text(`${schoolName} — ${examTitle}`, 18, 20);
+        const s = students[i]; if (i > 0) doc.addPage();
+        doc.rect(12, 10, 186, 52); doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text(`${schoolName} — ${examTitle}`, 18, 20);
         doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.text(`Turma: ${className} | Código: ${examId} | ${qCount}Q`, 18, 32);
         doc.setFont("helvetica", "bold"); doc.text(`Nº ${String(s.numero).padStart(2, "0")} — ${s.nome.toUpperCase()}`, 18, 50);
-        const qr = await generateQRDataURL(`${examId}|${s.numero}|${qCount}|${altCount}`);
-        if (qr) doc.addImage(qr, "PNG", 162, 14, 30, 30);
-
+        const qr = await generateQRDataURL(`${examId}|${s.numero}|${qCount}|${altCount}`); if (qr) doc.addImage(qr, "PNG", 162, 14, 30, 30);
         let qVis = 0;
         for (let idx = 0; idx < entries.length; idx++) {
-          const e = entries[idx], cIdx = Math.floor(idx / rowsPerCol), rIdx = idx % rowsPerCol;
-          const sx = gridLeft + cIdx * colWidth + 4.5, y = gridTop + 11 + rIdx * rowHeight;
+          const e = entries[idx], cIdx = Math.floor(idx / rowsPerCol), rIdx = idx % rowsPerCol, sx = gridLeft + cIdx * colWidth + 4.5, y = gridTop + 11 + rIdx * rowHeight;
           if (e.type === "header") { doc.setFillColor(203, 213, 225); doc.rect(sx - 1.5, y - 3.8, colWidth - 8, 5.2, "F"); doc.setFontSize(7); doc.text(e.label, sx + 1, y + 0.3); qVis = 0; continue; }
           if (rowStyle === "zebra" && qVis % 2 === 1) { doc.setFillColor(241, 245, 249); doc.rect(sx - 1.5, y - 3, colWidth - 8, 6, "F"); }
-          qVis++;
-          doc.setFontSize(8); doc.text(String(e.qNum).padStart(2, "0"), sx, y + 1);
+          qVis++; doc.setFontSize(8); doc.text(String(e.qNum).padStart(2, "0"), sx, y + 1);
           const bx0 = sx + 9, step = cols >= 4 ? 5.6 : (cols === 3 ? 7.4 : 9.6);
           for (let a = 0; a < altCount; a++) { const bx = bx0 + a * step; doc.setFillColor(255, 255, 255); doc.circle(bx, y, bubbleRadius, "FD"); doc.text(letters[a], bx, y + 0.9, { align: "center" }); }
         }
       }
-      doc.save(`cartoes_${examId}_${qCount}q.pdf`);
-      showStatus(document.getElementById("pdfStatus"), "PDF gerado!");
+      doc.save(`cartoes_${examId}_${qCount}q.pdf`); showStatus(document.getElementById("pdfStatus"), "PDF gerado!");
     });
 
-    // Passo 2 (Gabarito Oficial)
+    // Passo 2
     function loadSavedKeysMap() { try { return JSON.parse(localStorage.getItem(STORAGE_KEYS) || "{}"); } catch (_) { return {}; } }
     function saveKeysMap(m) { localStorage.setItem(STORAGE_KEYS, JSON.stringify(m)); }
     function refreshOmrExamSelect() {
@@ -556,19 +487,15 @@
       });
     }
     function renderAnswerKeyEditor() {
-      const qCount = Math.min(80, Math.max(5, parseInt(document.getElementById("keyNumQuestions").value, 10) || 30));
-      const altCount = parseInt(document.getElementById("keyNumAlternatives").value, 10) || 5;
-      const letters = ["A", "B", "C", "D", "E"].slice(0, altCount);
-      const container = document.getElementById("answerKeyContainer"); container.innerHTML = "";
+      const qCount = Math.min(80, Math.max(5, parseInt(document.getElementById("keyNumQuestions").value, 10) || 30)), altCount = parseInt(document.getElementById("keyNumAlternatives").value, 10) || 5;
+      const letters = ["A", "B", "C", "D", "E"].slice(0, altCount), container = document.getElementById("answerKeyContainer"); container.innerHTML = "";
       const grid = document.createElement("div"); grid.className = "key-grid";
       for (let q = 1; q <= qCount; q++) {
-        const item = document.createElement("div"); item.className = "key-item";
-        item.innerHTML = `<span class="key-q">${String(q).padStart(2, "0")}</span>`;
+        const item = document.createElement("div"); item.className = "key-item"; item.innerHTML = `<span class="key-q">${String(q).padStart(2, "0")}</span>`;
         const opts = document.createElement("div"); opts.className = "opt-group";
         [...letters, "*"].forEach((opt) => {
           const btn = document.createElement("button"); btn.type = "button";
-          btn.className = "opt-btn" + (opt === "*" ? " void" : "") + (currentKeyAnswers[q] === opt ? " active" : "");
-          btn.textContent = opt;
+          btn.className = "opt-btn" + (opt === "*" ? " void" : "") + (currentKeyAnswers[q] === opt ? " active" : ""); btn.textContent = opt;
           btn.addEventListener("click", () => { if (currentKeyAnswers[q] === opt) delete currentKeyAnswers[q]; else currentKeyAnswers[q] = opt; renderAnswerKeyEditor(); });
           opts.appendChild(btn);
         });
@@ -576,47 +503,21 @@
       }
       container.appendChild(grid);
     }
-    document.getElementById("btnSyncFromStep1").addEventListener("click", () => {
-      const m = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null"); if (!m) return;
-      document.getElementById("keyExamId").value = m.examId; document.getElementById("keyNumQuestions").value = m.qCount; document.getElementById("keyNumAlternatives").value = m.altCount; renderAnswerKeyEditor();
-    });
+    document.getElementById("btnSyncFromStep1").addEventListener("click", () => { const m = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null"); if (!m) return; document.getElementById("keyExamId").value = m.examId; document.getElementById("keyNumQuestions").value = m.qCount; document.getElementById("keyNumAlternatives").value = m.altCount; renderAnswerKeyEditor(); });
     document.getElementById("btnClearKey").addEventListener("click", () => { currentKeyAnswers = {}; renderAnswerKeyEditor(); });
-    document.getElementById("btnSaveKey").addEventListener("click", () => {
-      const examId = (document.getElementById("keyExamId").value.trim() || "PRV-001").toUpperCase();
-      const map = loadSavedKeysMap();
-      map[examId] = { examId, qCount: parseInt(document.getElementById("keyNumQuestions").value, 10) || 30, altCount: parseInt(document.getElementById("keyNumAlternatives").value, 10) || 5, answers: { ...currentKeyAnswers } };
-      saveKeysMap(map); renderSavedKeysChips(); refreshOmrExamSelect(); showStatus(document.getElementById("keyStatus"), `Gabarito "${examId}" guardado.`);
-    });
-    document.getElementById("btnExportKey").addEventListener("click", () => {
-      const examId = (document.getElementById("keyExamId").value.trim() || "PRV-001").toUpperCase();
-      const blob = new Blob([JSON.stringify({ examId, answers: currentKeyAnswers }, null, 2)], { type: "application/json" });
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `gabarito_${examId}.json`; a.click();
-    });
-    document.getElementById("importKeyInput").addEventListener("change", (e) => {
-      const f = e.target.files[0]; if (!f) return;
-      const fr = new FileReader(); fr.onload = (evt) => { const d = JSON.parse(evt.target.result); currentKeyAnswers = d.answers || {}; renderAnswerKeyEditor(); }; fr.readAsText(f);
-    });
-    document.getElementById("keyNumQuestions").addEventListener("change", renderAnswerKeyEditor);
-    document.getElementById("keyNumAlternatives").addEventListener("change", renderAnswerKeyEditor);
+    document.getElementById("btnSaveKey").addEventListener("click", () => { const examId = (document.getElementById("keyExamId").value.trim() || "PRV-001").toUpperCase(), map = loadSavedKeysMap(); map[examId] = { examId, qCount: parseInt(document.getElementById("keyNumQuestions").value, 10) || 30, altCount: parseInt(document.getElementById("keyNumAlternatives").value, 10) || 5, answers: { ...currentKeyAnswers } }; saveKeysMap(map); renderSavedKeysChips(); refreshOmrExamSelect(); showStatus(document.getElementById("keyStatus"), `Gabarito "${examId}" guardado.`); });
+    document.getElementById("btnExportKey").addEventListener("click", () => { const examId = (document.getElementById("keyExamId").value.trim() || "PRV-001").toUpperCase(); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ examId, answers: currentKeyAnswers }, null, 2)], { type: "application/json" })); a.download = `gabarito_${examId}.json`; a.click(); });
+    document.getElementById("importKeyInput").addEventListener("change", (e) => { const f = e.target.files[0]; if (!f) return; const fr = new FileReader(); fr.onload = (evt) => { currentKeyAnswers = JSON.parse(evt.target.result).answers || {}; renderAnswerKeyEditor(); }; fr.readAsText(f); });
+    document.getElementById("keyNumQuestions").addEventListener("change", renderAnswerKeyEditor); document.getElementById("keyNumAlternatives").addEventListener("change", renderAnswerKeyEditor);
 
-    // Passo 3: QR -> Foto da Grade -> Comparação com Gabarito Oficial
+    // Passo 3
     let camStream = null, torchOn = false, qrTimer = null;
     const cameraVideo = document.getElementById("cameraVideo"), capturedCanvas = document.getElementById("capturedCanvas"), warpedCanvas = document.getElementById("warpedCanvas");
     const btnStartCam = document.getElementById("btnStartCam"), btnStopCam = document.getElementById("btnStopCam"), btnCapture = document.getElementById("btnCapture"), btnTorch = document.getElementById("btnTorch"), btnRotatePhoto = document.getElementById("btnRotatePhoto"), btnRunOmr = document.getElementById("btnRunOmr"), camStatus = document.getElementById("camStatus");
 
     function stopQrLoop() { if (qrTimer) { clearInterval(qrTimer); qrTimer = null; } }
-    function stopCamera() {
-      stopQrLoop();
-      if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
-      cameraVideo.srcObject = null; btnStartCam.disabled = false; btnStopCam.disabled = true; btnCapture.disabled = true; btnTorch.style.display = "none";
-    }
-
-    function parseQrPayload(raw) {
-      if (!raw) return null;
-      const p = raw.split("|");
-      if (p.length < 4) return null;
-      return { examId: p[0].toUpperCase(), studentNum: parseInt(p[1], 10) || null, qCount: parseInt(p[2], 10) || 30, altCount: parseInt(p[3], 10) || 5 };
-    }
+    function stopCamera() { stopQrLoop(); if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; } cameraVideo.srcObject = null; btnStartCam.disabled = false; btnStopCam.disabled = true; btnCapture.disabled = true; btnTorch.style.display = "none"; }
+    function parseQrPayload(raw) { if (!raw) return null; const p = raw.split("|"); if (p.length < 4) return null; return { examId: p[0].toUpperCase(), studentNum: parseInt(p[1], 10) || null, qCount: parseInt(p[2], 10) || 30, altCount: parseInt(p[3], 10) || 5 }; }
 
     function startQrLoop() {
       stopQrLoop();
@@ -629,13 +530,9 @@
         const code = window.jsQR ? jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" }) : null;
         const parsed = parseQrPayload(code?.data);
         if (parsed && parsed.studentNum) {
-          lockedStudent = parsed;
-          scanStage = "bubbles";
-          const sel = document.getElementById("omrExamSelect");
-          if ([...sel.options].some((o) => o.value === parsed.examId)) sel.value = parsed.examId;
-          playBeep("ok");
-          stopQrLoop();
-          updateStageUI();
+          lockedStudent = parsed; scanStage = "bubbles";
+          const sel = document.getElementById("omrExamSelect"); if ([...sel.options].some((o) => o.value === parsed.examId)) sel.value = parsed.examId;
+          playBeep("ok"); stopQrLoop(); updateStageUI();
           showStatus(camStatus, `Aluno Nº ${parsed.studentNum} identificado! Agora tire a foto da grade.`);
         }
       }, 220);
@@ -648,48 +545,102 @@
         const track = camStream.getVideoTracks()[0], caps = track.getCapabilities?.() || {};
         if (caps.torch) btnTorch.style.display = "inline-flex";
         if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous")) track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
-        updateStageUI();
-        if (!lockedStudent) startQrLoop();
+        updateStageUI(); if (!lockedStudent) startQrLoop();
       } catch (err) { showStatus(camStatus, "Erro na câmera: " + err.message, true); }
     });
     btnStopCam.addEventListener("click", () => { stopCamera(); showStatus(camStatus, "Câmera fechada."); });
     btnTorch.addEventListener("click", async () => { if (!camStream) return; torchOn = !torchOn; await camStream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: torchOn }] }); });
-
     btnCapture.addEventListener("click", () => {
       if (!cameraVideo.videoWidth) return;
       capturedCanvas.width = cameraVideo.videoWidth; capturedCanvas.height = cameraVideo.videoHeight;
       capturedCanvas.getContext("2d").drawImage(cameraVideo, 0, 0);
-      capturedCanvas.style.display = "block"; btnRotatePhoto.disabled = false; btnRunOmr.disabled = false;
-      runOmrPipeline();
+      capturedCanvas.style.display = "block"; btnRotatePhoto.disabled = false; btnRunOmr.disabled = false; runOmrPipeline();
     });
-
     document.getElementById("uploadPhotoInput").addEventListener("change", (e) => {
-      const f = e.target.files[0]; if (!f) return;
-      const img = new Image();
-      img.onload = () => {
-        capturedCanvas.width = img.width; capturedCanvas.height = img.height;
-        capturedCanvas.getContext("2d").drawImage(img, 0, 0);
-        capturedCanvas.style.display = "block"; btnRotatePhoto.disabled = false; btnRunOmr.disabled = false;
-        runOmrPipeline();
-      };
+      const f = e.target.files[0]; if (!f) return; const img = new Image();
+      img.onload = () => { capturedCanvas.width = img.width; capturedCanvas.height = img.height; capturedCanvas.getContext("2d").drawImage(img, 0, 0); capturedCanvas.style.display = "block"; btnRotatePhoto.disabled = false; btnRunOmr.disabled = false; runOmrPipeline(); };
       img.src = URL.createObjectURL(f);
     });
-
     btnRotatePhoto.addEventListener("click", () => {
       const tmp = document.createElement("canvas"); tmp.width = capturedCanvas.height; tmp.height = capturedCanvas.width;
-      const ctx = tmp.getContext("2d"); ctx.translate(tmp.width / 2, tmp.height / 2); ctx.rotate(Math.PI / 2);
-      ctx.drawImage(capturedCanvas, -capturedCanvas.width / 2, -capturedCanvas.height / 2);
-      capturedCanvas.width = tmp.width; capturedCanvas.height = tmp.height; capturedCanvas.getContext("2d").drawImage(tmp, 0, 0);
-      runOmrPipeline();
+      const ctx = tmp.getContext("2d"); ctx.translate(tmp.width / 2, tmp.height / 2); ctx.rotate(Math.PI / 2); ctx.drawImage(capturedCanvas, -capturedCanvas.width / 2, -capturedCanvas.height / 2);
+      capturedCanvas.width = tmp.width; capturedCanvas.height = tmp.height; capturedCanvas.getContext("2d").drawImage(tmp, 0, 0); runOmrPipeline();
     });
     btnRunOmr.addEventListener("click", runOmrPipeline);
 
-    function sampleGridByPosition(grayMat, qCount, altCount, lastExam, offXpct, offYpct) {
+    // Detecção automática das bordas da grade por projeção de densidade escura
+    function detectGridBoundsAuto(grayMat) {
+      const h = grayMat.rows, w = grayMat.cols;
+      const blur = new cv.Mat(), bw = new cv.Mat();
+      cv.GaussianBlur(grayMat, blur, new cv.Size(5, 5), 0);
+      cv.adaptiveThreshold(blur, bw, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 25, 9);
+
+      const rowProj = new Float32Array(h);
+      const colProj = new Float32Array(w);
+      const data = bw.data;
+
+      for (let y = 0; y < h; y++) {
+        let sum = 0, rowOff = y * w;
+        for (let x = 0; x < w; x++) if (data[rowOff + x]) sum++;
+        rowProj[y] = sum / w;
+      }
+      for (let x = 0; x < w; x++) {
+        let sum = 0;
+        for (let y = 0; y < h; y++) if (data[y * w + x]) sum++;
+        colProj[x] = sum / h;
+      }
+      blur.delete(); bw.delete();
+
+      const smooth = (arr, win) => {
+        const out = new Float32Array(arr.length);
+        for (let i = 0; i < arr.length; i++) {
+          let s = 0, n = 0;
+          for (let k = -win; k <= win; k++) { const j = i + k; if (j >= 0 && j < arr.length) { s += arr[j]; n++; } }
+          out[i] = s / n;
+        }
+        return out;
+      };
+
+      const rS = smooth(rowProj, 10), cS = smooth(colProj, 10);
+      const maxR = Math.max(...rS), maxC = Math.max(...cS);
+      const rThr = Math.max(0.035, maxR * 0.28), cThr = Math.max(0.035, maxC * 0.28);
+
+      const findSpan = (arr, thr, minFrac) => {
+        let bestLen = 0, bestStart = 0, bestEnd = arr.length - 1, curStart = -1;
+        for (let i = 0; i < arr.length; i++) {
+          if (arr[i] >= thr) { if (curStart === -1) curStart = i; }
+          else if (curStart !== -1) {
+            const len = i - curStart;
+            if (len > bestLen) { bestLen = len; bestStart = curStart; bestEnd = i - 1; }
+            curStart = -1;
+          }
+        }
+        if (curStart !== -1 && (arr.length - curStart) > bestLen) { bestLen = arr.length - curStart; bestStart = curStart; bestEnd = arr.length - 1; }
+        return bestLen >= arr.length * minFrac ? [bestStart, bestEnd] : null;
+      };
+
+      const ySpan = findSpan(rS, rThr, 0.25), xSpan = findSpan(cS, cThr, 0.25);
+      if (!ySpan || !xSpan) {
+        return { left: w * 0.08, right: w * 0.92, top: h * 0.08, bottom: h * 0.92, detected: false };
+      }
+
+      return {
+        left: Math.max(0, xSpan[0] - w * 0.015),
+        right: Math.min(w, xSpan[1] + w * 0.015),
+        top: Math.max(0, ySpan[0] - h * 0.015),
+        bottom: Math.min(h, ySpan[1] + h * 0.015),
+        detected: true
+      };
+    }
+
+    function sampleGridByBounds(grayMat, qCount, altCount, lastExam, bounds, offXpct, offYpct) {
       const cols = lastExam?.colsSetting && lastExam.colsSetting !== "auto" ? parseInt(lastExam.colsSetting, 10) : (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4)));
       const entries = buildQuestionEntries(qCount, !!lastExam?.useSubjects, lastExam?.subjects || subjects);
       const rowsPerCol = Math.ceil(entries.length / cols);
       const w = grayMat.cols, h = grayMat.rows, data = grayMat.data;
-      const left = w * (0.06 + offXpct), right = w * (0.94 + offXpct), top = h * (0.06 + offYpct), bottom = h * (0.94 + offYpct);
+
+      const dx = w * offXpct, dy = h * offYpct;
+      const left = bounds.left + dx, right = bounds.right + dx, top = bounds.top + dy, bottom = bounds.bottom + dy;
       const colW = (right - left) / cols, rowH = (bottom - top) / Math.max(1, rowsPerCol);
       const r = Math.max(5, Math.min(16, rowH * 0.30));
       const qMap = new Map();
@@ -698,7 +649,7 @@
         const e = entries[idx]; if (e.type !== "question") continue;
         const cIdx = Math.floor(idx / rowsPerCol), rIdx = idx % rowsPerCol;
         const y = top + (rIdx + 0.5) * rowH;
-        const x0 = left + cIdx * colW + colW * 0.28, spanX = colW * 0.62, stepX = altCount > 1 ? spanX / (altCount - 1) : 0;
+        const x0 = left + cIdx * colW + colW * 0.30, spanX = colW * 0.58, stepX = altCount > 1 ? spanX / (altCount - 1) : 0;
         const items = [], raw = [];
         for (let a = 0; a < altCount; a++) {
           const cx = x0 + a * stepX;
@@ -708,13 +659,14 @@
           const ratio = tot ? dark / tot : 0; raw.push(ratio); items.push({ cx, cy: y, r, innerRatio: ratio });
         }
         const med = [...raw].sort((a, b) => a - b)[Math.floor(raw.length / 2)] || 0;
-        items.forEach((it) => { it.innerRatio = Math.max(0, it.innerRatio - med * 0.6); });
+        items.forEach((it) => { it.delta = it.innerRatio - med; it.raw = it.innerRatio; });
         qMap.set(e.qNum, { items });
       }
-      return Array.from({ length: qCount }, (_, i) => qMap.get(i + 1) || { items: Array.from({ length: altCount }, () => ({ cx: 0, cy: 0, r: 8, innerRatio: 0 })) });
+      return Array.from({ length: qCount }, (_, i) => qMap.get(i + 1) || { items: Array.from({ length: altCount }, () => ({ cx: 0, cy: 0, r: 8, innerRatio: 0, delta: 0, raw: 0 })) });
     }
 
     function runOmrPipeline() {
+      if (!opencvReady || typeof cv === "undefined") return showStatus(camStatus, "Aguarde o OpenCV.js carregar.", true);
       const savedKeys = loadSavedKeysMap();
       const examId = lockedStudent?.examId || document.getElementById("omrExamSelect").value || "PRV-001";
       const keyRec = savedKeys[examId] || null;
@@ -727,25 +679,31 @@
       const ctxOut = warpedCanvas.getContext("2d");
       ctxOut.drawImage(capturedCanvas, 0, 0, 1000, 1200);
 
-      let rows;
-      if (opencvReady && typeof cv !== "undefined") {
-        const src = cv.imread(warpedCanvas), gray = new cv.Mat();
-        cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-        const offX = (parseFloat(document.getElementById("gridOffsetX").value) || 0) / 100;
-        const offY = (parseFloat(document.getElementById("gridOffsetY").value) || 0) / 100;
-        rows = sampleGridByPosition(gray, qCount, altCount, lastExam, offX, offY);
-        src.delete(); gray.delete();
-      } else {
-        return showStatus(camStatus, "Aguarde o OpenCV.js carregar.", true);
-      }
+      const src = cv.imread(warpedCanvas), gray = new cv.Mat();
+      cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+      const bounds = detectGridBoundsAuto(gray);
 
-      const thr = Math.max(0.16, ((parseInt(document.getElementById("omrThreshold").value, 10) || 38) / 100) * 0.6);
+      // Desenha a caixa detectada automaticamente para conferência visual
+      ctxOut.save();
+      ctxOut.setLineDash([8, 6]);
+      ctxOut.lineWidth = 3;
+      ctxOut.strokeStyle = bounds.detected ? "#06b6d4" : "#f59e0b";
+      ctxOut.strokeRect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
+      ctxOut.restore();
+
+      const offX = (parseFloat(document.getElementById("gridOffsetX").value) || 0) / 100;
+      const offY = (parseFloat(document.getElementById("gridOffsetY").value) || 0) / 100;
+      const rows = sampleGridByBounds(gray, qCount, altCount, lastExam, bounds, offX, offY);
+      src.delete(); gray.delete();
+
+      const thrPct = (parseInt(document.getElementById("omrThreshold").value, 10) || 40) / 100;
+      const deltaThr = Math.max(0.08, thrPct * 0.30);
       const official = keyRec?.answers || {};
       const details = [];
 
       for (let q = 1; q <= qCount; q++) {
         const row = rows[q - 1], marked = [];
-        row.items.forEach((b, aIdx) => { if (b.innerRatio >= thr) marked.push(letters[aIdx]); });
+        row.items.forEach((b, aIdx) => { if (b.delta >= deltaThr && b.raw >= 0.20) marked.push(letters[aIdx]); });
         const readAns = marked.length === 1 ? marked[0] : (marked.length > 1 ? "DUPLA" : "-");
         const expected = official[q] || null;
         const cls = classifyAnswer(readAns, expected);
@@ -758,9 +716,9 @@
         details.push({ q, readAns, expected: expected || "-", ...cls });
       }
 
-      playBeep("ok");
+      playBeep(bounds.detected ? "ok" : "warn");
       activeReading = { examId, studentNum: lockedStudent?.studentNum || null, qCount, altCount, details };
-      renderActiveReadingAndSyncTurma();
+      renderActiveReadingAndSyncTurma(bounds.detected ? "Bordas detectadas automaticamente" : "Bordas em fallback (ajuste X/Y)");
     }
 
     function classifyAnswer(readAns, expected) {
@@ -770,50 +728,36 @@
       if (readAns === "-" || readAns === "DUPLA") return { statusLabel: readAns === "DUPLA" ? "Dupla" : "Em branco", statusClass: "tag-warn" };
       return { statusLabel: "Incorreta", statusClass: "tag-err" };
     }
-
     function cycleQuestionAnswer(qNum) {
-      const letters = ["A", "B", "C", "D", "E"].slice(0, activeReading.altCount);
-      const cycle = ["-", ...letters, "DUPLA"];
+      const letters = ["A", "B", "C", "D", "E"].slice(0, activeReading.altCount), cycle = ["-", ...letters, "DUPLA"];
       const item = activeReading.details.find((d) => d.q === qNum); if (!item) return;
       item.readAns = cycle[(cycle.indexOf(item.readAns) + 1) % cycle.length];
-      renderActiveReadingAndSyncTurma();
+      renderActiveReadingAndSyncTurma("Editado manualmente");
     }
-
-    function renderActiveReadingAndSyncTurma() {
+    function renderActiveReadingAndSyncTurma(modeLabel = "") {
       const official = loadSavedKeysMap()[activeReading.examId]?.answers || {};
       let hits = 0, wrong = 0, blank = 0, graded = 0;
       activeReading.details.forEach((d) => {
-        const exp = official[d.q] || null; d.expected = exp || "-";
-        Object.assign(d, classifyAnswer(d.readAns, exp));
+        const exp = official[d.q] || null; d.expected = exp || "-"; Object.assign(d, classifyAnswer(d.readAns, exp));
         if (exp && exp !== "*") { graded++; if (d.readAns === exp) hits++; else if (d.readAns === "-" || d.readAns === "DUPLA") blank++; else wrong++; }
       });
       const score = graded > 0 ? ((hits / graded) * 10).toFixed(2) : "-";
-      document.getElementById("kpiScore").textContent = score;
-      document.getElementById("kpiHits").textContent = graded > 0 ? hits : "-";
-      document.getElementById("kpiWrong").textContent = graded > 0 ? wrong : "-";
-      document.getElementById("kpiBlank").textContent = graded > 0 ? blank : "-";
-      document.getElementById("omrMetaInfo").textContent = `Prova: ${activeReading.examId} | Aluno: ${activeReading.studentNum ? "Nº " + String(activeReading.studentNum).padStart(2, "0") : "Não identificado"}`;
+      document.getElementById("kpiScore").textContent = score; document.getElementById("kpiHits").textContent = graded > 0 ? hits : "-";
+      document.getElementById("kpiWrong").textContent = graded > 0 ? wrong : "-"; document.getElementById("kpiBlank").textContent = graded > 0 ? blank : "-";
+      document.getElementById("omrMetaInfo").textContent = `Prova: ${activeReading.examId} | Aluno: ${activeReading.studentNum ? "Nº " + String(activeReading.studentNum).padStart(2, "0") : "Não identificado"} | ${modeLabel}`;
       document.getElementById("omrDetailsTbody").innerHTML = activeReading.details.map((d) =>
         `<tr><td><strong>${String(d.q).padStart(2, "0")}</strong></td><td><button type="button" class="cycle-btn" onclick="cycleQuestionAnswer(${d.q})">${d.readAns}</button></td><td>${d.expected}</td><td class="${d.statusClass}">${d.statusLabel}</td></tr>`
       ).join("");
       document.getElementById("omrResultCard").style.display = "block";
       recordOmrResult({ examId: activeReading.examId, studentNum: activeReading.studentNum, score, hits, gradedCount: graded, details: activeReading.details, qCount: activeReading.qCount });
-      showStatus(camStatus, graded > 0 ? "Corrigido com o gabarito oficial!" : "Lido (salve o gabarito oficial no Passo 2 para calcular a nota).");
+      showStatus(camStatus, `${modeLabel} — ${graded > 0 ? "Nota calculada!" : "Salve o gabarito oficial no Passo 2."}`);
     }
 
-    function findStudentName(num) {
-      if (!num) return "Aluno não identificado";
-      return students.find((s) => Number(s.numero) === Number(num))?.nome || `Chamada ${String(num).padStart(2, "0")}`;
-    }
+    function findStudentName(num) { if (!num) return "Aluno não identificado"; return students.find((s) => Number(s.numero) === Number(num))?.nome || `Chamada ${String(num).padStart(2, "0")}`; }
     function computeSubjectSummary(details, qCount) {
-      const m = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null");
-      if (!m?.useSubjects || m.qCount !== qCount) return "-";
+      const m = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null"); if (!m?.useSubjects || m.qCount !== qCount) return "-";
       let ptr = 1; const parts = [];
-      for (const s of m.subjects) {
-        const cnt = Math.max(1, parseInt(s.count, 10) || 1), st = ptr, en = Math.min(qCount, ptr + cnt - 1); ptr = en + 1;
-        const sl = details.filter((d) => d.q >= st && d.q <= en && d.expected !== "*");
-        parts.push(`${s.name}: ${sl.filter((d) => d.statusLabel === "Correta").length}/${sl.length || 1}`);
-      }
+      for (const s of m.subjects) { const cnt = Math.max(1, parseInt(s.count, 10) || 1), st = ptr, en = Math.min(qCount, ptr + cnt - 1); ptr = en + 1; const sl = details.filter((d) => d.q >= st && d.q <= en && d.expected !== "*"); parts.push(`${s.name}: ${sl.filter((d) => d.statusLabel === "Correta").length}/${sl.length || 1}`); }
       return parts.join(" | ");
     }
     function recordOmrResult({ examId, studentNum, score, hits, gradedCount, details, qCount }) {
@@ -829,10 +773,7 @@
     function removeClassResult(i) { classResults.splice(i, 1); localStorage.setItem(STORAGE_RESULTS, JSON.stringify(classResults)); renderClassResults(); }
     document.getElementById("btnClearClassResults").addEventListener("click", () => { classResults = []; localStorage.removeItem(STORAGE_RESULTS); renderClassResults(); });
     document.getElementById("btnExportClassXlsx").addEventListener("click", () => { const ws = XLSX.utils.json_to_sheet(classResults); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Resultados"); XLSX.writeFile(wb, "resultados_turma.xlsx"); });
-    document.getElementById("btnExportClassCsv").addEventListener("click", () => {
-      const lines = ["Numero;Aluno;Prova;Nota;Acertos;Disciplinas;Hora", ...classResults.map((r) => [r.studentNum, r.studentName, r.examId, r.score, r.hitsText, r.subjectSummary, r.updatedAt].join(";"))];
-      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" })); a.download = "resultados_turma.csv"; a.click();
-    });
+    document.getElementById("btnExportClassCsv").addEventListener("click", () => { const lines = ["Numero;Aluno;Prova;Nota;Acertos;Disciplinas;Hora", ...classResults.map((r) => [r.studentNum, r.studentName, r.examId, r.score, r.hitsText, r.subjectSummary, r.updatedAt].join(";"))]; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" })); a.download = "resultados_turma.csv"; a.click(); });
 
     renderSubjects(); renderSavedKeysChips(); renderAnswerKeyEditor(); refreshOmrExamSelect(); renderClassResults(); updateStageUI();
   </script>
