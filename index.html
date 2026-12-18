@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leitor OMR — Contornos + 6 Âncoras Compactas (PWA)</title>
+  <title>Leitor OMR — Contornos + Âncoras Dinâmicas (PWA)</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1d4ed8" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -178,7 +178,7 @@
   <div class="container">
     <header>
       <h1>Leitor de Cartão-Resposta (OMR)</h1>
-      <p>Detecção por Contornos + 6 Âncoras Compactas • Passos 1 a 6 (PWA)</p>
+      <p>Detecção por Contornos + Âncoras Dinâmicas • Passos 1 a 6 (PWA)</p>
     </header>
 
     <div class="tabs">
@@ -653,7 +653,7 @@
         const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
         const letters = ["A", "B", "C", "D", "E"].slice(0, altCount);
         const entries = buildQuestionEntries(qCount, useSubjects);
-        const gridTop = 74, gridBottom = 276, gridLeft = 18, gridRight = 192, anchorSize = 4.2;
+        const gridTop = 74, gridBottom = 276, gridLeft = 18, gridRight = 192, anchorSize = 3.2;
         const cols = colsSetting === "auto" ? (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4))) : parseInt(colsSetting, 10);
         const rowsPerCol = Math.ceil(entries.length / cols);
         const colWidth = (gridRight - gridLeft) / cols;
@@ -682,9 +682,17 @@
           doc.text("INSTRUÇÕES: Preencha totalmente a bolinha com caneta preta ou azul escura.", 105, 67, { align: "center" });
           doc.setTextColor(0, 0, 0);
 
-          // 6 âncoras compactas e coladas ao perímetro da grade
-          const anchorYs = [gridTop + 4, (gridTop + gridBottom) / 2 - anchorSize / 2, gridBottom - anchorSize - 2];
-          const anchorXs = [gridLeft - 5.2, gridRight + 1.0];
+          // Âncoras dinâmicas e compactas alinhadas à altura real das colunas
+          const firstY = gridTop + 11;
+          const lastY = firstY + Math.max(0, rowsPerCol - 1) * rowHeight;
+          const topAnchorY = firstY - bubbleRadius - 1.2;
+          const bottomAnchorY = lastY + bubbleRadius - anchorSize + 1.2;
+          const anchorPairs = qCount <= 15 ? 2 : (qCount <= 35 ? 4 : 5);
+          const anchorYs = Array.from({ length: anchorPairs }, (_, k) =>
+            anchorPairs === 1 ? topAnchorY : topAnchorY + ((bottomAnchorY - topAnchorY) * k) / (anchorPairs - 1)
+          );
+          const anchorXs = [gridLeft - anchorSize - 0.8, gridRight + 0.8];
+
           doc.setFillColor(0, 0, 0);
           for (const ay of anchorYs) {
             for (const ax of anchorXs) {
@@ -719,7 +727,7 @@
           }
         }
         doc.save(`cartoes_${examId}_${qCount}q.pdf`);
-        showStatus(pdfStatus, `PDF gerado com sucesso! (${students.length} página(s) A4, 6 âncoras compactas).`);
+        showStatus(pdfStatus, `PDF gerado com sucesso! (${students.length} página(s) A4, ${anchorPairs * 2} âncoras).`);
       } catch (err) { showStatus(pdfStatus, "Erro ao gerar PDF: " + err.message, true); }
       finally { btnGeneratePdf.disabled = false; }
     });
@@ -863,7 +871,7 @@
       cv.findContours(thresh, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
 
       const candidates = [];
-      const minArea = (srcMat.rows * srcMat.cols) * 0.00005;
+      const minArea = (srcMat.rows * srcMat.cols) * 0.00004;
       const maxArea = (srcMat.rows * srcMat.cols) * 0.025;
 
       for (let i = 0; i < contours.size(); i++) {
@@ -1130,7 +1138,7 @@
       let modeLabel = "Redimensionado";
 
       if (corners) {
-        modeLabel = "4 cantos";
+        modeLabel = "Âncoras dinâmicas";
         const [tl, tr, bl, br] = corners;
         const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [tl.cx, tl.cy, tr.cx, tr.cy, bl.cx, bl.cy, br.cx, br.cy]);
         const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [40, 40, targetW - 40, 40, 40, targetH - 40, targetW - 40, targetH - 40]);
