@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leitor OMR — Passos 1 a 5</title>
+  <title>Leitor OMR — Passos 1 a 6 (PWA)</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#1d4ed8" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
@@ -171,7 +173,7 @@
   <div class="container">
     <header>
       <h1>Leitor de Cartão-Resposta (OMR)</h1>
-      <p>Passo 1 (PDF) • Passo 2 (Gabarito) • Passo 3 (Câmera) • Passo 4 (Leitura) • Passo 5 (Turma &amp; Exportação)</p>
+      <p>Passo 1 (PDF) • Passo 2 (Gabarito) • Passo 3 (Câmera) • Passo 4 (Leitura) • Passo 5 (Turma) • Passo 6 (PWA)</p>
     </header>
 
     <div class="tabs">
@@ -1270,6 +1272,13 @@
       a.click();
       URL.revokeObjectURL(url);
     });
+
+    // ==================== PASSO 6: PWA ====================
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
 
     renderSubjects();
     renderSavedKeysChips();
