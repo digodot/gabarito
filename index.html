@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leitor OMR — Bip + Âncoras Entre Colunas (PWA)</title>
+  <title>Leitor OMR — ROI Âncoras + Fallback Grelha (PWA)</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1d4ed8" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -178,7 +178,7 @@
   <div class="container">
     <header>
       <h1>Leitor de Cartão-Resposta (OMR)</h1>
-      <p>Bip Sonoro + Âncoras Entre Colunas + Detecção Reforçada • Passos 1 a 6 (PWA)</p>
+      <p>ROI de Âncoras + Fallback por Grelha + Bip Sonoro • Passos 1 a 6 (PWA)</p>
     </header>
 
     <div class="tabs">
@@ -442,7 +442,7 @@
     function onOpenCvReady() {
       opencvReady = true;
       const el = document.getElementById("cvStatusText");
-      if (el) el.textContent = "OpenCV.js pronto! Detecção de âncoras e contornos ativa.";
+      if (el) el.textContent = "OpenCV.js pronto! Detecção por ROI + fallback de grelha ativos.";
     }
 
     // Bip sonoro nativo via Web Audio API
@@ -697,7 +697,6 @@
         const rowHeight = Math.min(9.4, baseRowHeight * rowSpacing);
         const bubbleRadius = (cols >= 4 ? 2.0 : (cols === 3 ? 2.3 : 2.7)) * bubbleScale;
 
-        // Âncoras dinâmicas + âncoras entre colunas
         const firstY = gridTop + 11;
         const lastY = firstY + Math.max(0, rowsPerCol - 1) * rowHeight;
         const topAnchorY = firstY - bubbleRadius - 1.2;
@@ -733,7 +732,6 @@
           doc.text("INSTRUÇÕES: Preencha totalmente a bolinha com caneta preta ou azul escura.", 105, 67, { align: "center" });
           doc.setTextColor(0, 0, 0);
 
-          // Desenha todas as âncoras (bordas externas + divisores entre colunas)
           doc.setFillColor(0, 0, 0);
           for (const ay of anchorYs) {
             for (const ax of anchorXs) {
@@ -868,7 +866,7 @@
     document.getElementById("keyNumQuestions").addEventListener("change", renderAnswerKeyEditor);
     document.getElementById("keyNumAlternatives").addEventListener("change", renderAnswerKeyEditor);
 
-    // ==================== PASSO 3 & 4: CÂMERA + DETECÇÃO REFORMULADA ====================
+    // ==================== PASSO 3 & 4: CÂMERA + ROI + FALLBACK ====================
     let camStream = null, torchOn = false;
     let liveDetectTimer = null, smoothedCorners = null, stableFrames = 0;
     let lastAutoKey = "", autoCooldownUntil = 0, resumeTrackTimer = null;
@@ -904,7 +902,6 @@
       return true;
     }
 
-    // Reformulado: morfologia + verificação de solidez escura + retorno dos pontos detectados
     function detectAnchorsAndCorners(srcMat) {
       const gray = new cv.Mat(), blur = new cv.Mat(), thresh = new cv.Mat(), morphed = new cv.Mat();
       const kernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
@@ -916,28 +913,32 @@
       cv.morphologyEx(thresh, morphed, cv.MORPH_CLOSE, kernel);
       cv.findContours(morphed, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
 
-      const candidates = [];
       const imgArea = srcMat.rows * srcMat.cols;
-      const minArea = imgArea * 0.000045;
-      const maxArea = imgArea * 0.02;
+      const minArea = imgArea * 0.00005;
+      const maxArea = imgArea * 0.015;
+      const minY = srcMat.rows * 0.14;
+      const maxY = srcMat.rows * 0.90;
 
+      const candidates = [];
       for (let i = 0; i < contours.size(); i++) {
         const cnt = contours.get(i);
         const area = cv.contourArea(cnt);
         if (area < minArea || area > maxArea) continue;
         const rect = cv.boundingRect(cnt);
+        const cy = rect.y + rect.height / 2;
+        const cx = rect.x + rect.width / 2;
+        if (cy < minY || cy > maxY) continue;
+
         const ratio = rect.width / rect.height;
         if (ratio < 0.72 || ratio > 1.42) continue;
-        const extent = area / (rect.width * rect.height);
-        if (extent < 0.58) continue;
+        if (area / (rect.width * rect.height) < 0.60) continue;
 
-        // Confirma que o interior é realmente escuro (evita quadrados vazados ou letras)
         const roi = gray.roi(rect);
         const meanGray = cv.mean(roi)[0];
         roi.delete();
-        if (meanGray > 115) continue;
+        if (meanGray > 105) continue;
 
-        candidates.push({ cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2, area });
+        candidates.push({ cx, cy, area });
       }
 
       gray.delete(); blur.delete(); thresh.delete(); morphed.delete();
@@ -945,18 +946,23 @@
 
       if (candidates.length < 4) return null;
 
-      let tl = candidates[0], tr = candidates[0], bl = candidates[0], br = candidates[0];
-      for (const p of candidates) {
-        if (p.cx + p.cy < tl.cx + tl.cy) tl = p;
-        if (p.cx - p.cy > tr.cx - tr.cy) tr = p;
-        if (p.cy - p.cx > bl.cy - bl.cx) bl = p;
-        if (p.cx + p.cy > br.cx + br.cy) br = p;
-      }
+      const xs = candidates.map((p) => p.cx).sort((a, b) => a - b);
+      const midX = (xs[0] + xs[xs.length - 1]) / 2;
+      const leftPts = candidates.filter((p) => p.cx < midX);
+      const rightPts = candidates.filter((p) => p.cx >= midX);
+      if (!leftPts.length || !rightPts.length) return null;
 
-      // Garante que os 4 cantos formam uma área plausível (mínimo 12% do quadro)
+      leftPts.sort((a, b) => a.cy - b.cy);
+      rightPts.sort((a, b) => a.cy - b.cy);
+
+      const tl = leftPts[0];
+      const bl = leftPts[leftPts.length - 1];
+      const tr = rightPts[0];
+      const br = rightPts[rightPts.length - 1];
+
       const quadW = ((tr.cx - tl.cx) + (br.cx - bl.cx)) / 2;
       const quadH = ((bl.cy - tl.cy) + (br.cy - tr.cy)) / 2;
-      if (quadW * quadH < imgArea * 0.12) return null;
+      if (quadW < srcMat.cols * 0.35 || quadH < srcMat.rows * 0.22) return null;
 
       return { corners: [tl, tr, bl, br], all: candidates };
     }
@@ -986,13 +992,10 @@
 
         const sx = overlay.width / work.width, sy = overlay.height / work.height;
 
-        // Desenha ponto verde em cada âncora encontrada (inclusive entre colunas)
         ctx.save();
         ctx.fillStyle = "#22c55e";
         for (const a of res.all) {
-          ctx.beginPath();
-          ctx.arc(a.cx * sx, a.cy * sy, 4, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.beginPath(); ctx.arc(a.cx * sx, a.cy * sy, 4, 0, Math.PI * 2); ctx.fill();
         }
         ctx.restore();
 
@@ -1188,6 +1191,58 @@
       return questionRows.slice(0, qCount);
     }
 
+    // Fallback por grelha calibrada quando contornos não atingem qCount
+    function sampleGridFallback(grayMat, qCount, altCount, lastExam) {
+      const cols = lastExam?.colsSetting && lastExam.colsSetting !== "auto"
+        ? parseInt(lastExam.colsSetting, 10)
+        : (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4)));
+      const entries = buildQuestionEntries(qCount, !!lastExam?.useSubjects, lastExam?.subjects || subjects);
+      const rowsPerCol = Math.ceil(entries.length / cols);
+
+      const gridLeft = 80, gridRight = grayMat.cols - 80;
+      const gridTop = 120, gridBottom = grayMat.rows - 140;
+      const colWidth = (gridRight - gridLeft) / cols;
+      const rowHeight = (gridBottom - gridTop) / Math.max(1, rowsPerCol);
+      const r = Math.max(6, Math.min(14, rowHeight * 0.34));
+      const data = grayMat.data;
+
+      const qMap = new Map();
+      for (let idx = 0; idx < entries.length; idx++) {
+        const entry = entries[idx];
+        if (entry.type !== "question") continue;
+        const colIdx = Math.floor(idx / rowsPerCol);
+        const rowIdx = idx % rowsPerCol;
+        const y = gridTop + (rowIdx + 0.5) * rowHeight;
+        const startX = gridLeft + colIdx * colWidth + colWidth * 0.28;
+        const spanX = colWidth * 0.62;
+        const stepX = altCount > 1 ? spanX / (altCount - 1) : 0;
+
+        const items = [];
+        for (let a = 0; a < altCount; a++) {
+          const cx = startX + a * stepX;
+          const x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(y - r));
+          const x1 = Math.min(grayMat.cols - 1, Math.ceil(cx + r)), y1 = Math.min(grayMat.rows - 1, Math.ceil(y + r));
+          let dark = 0, total = 0;
+          for (let py = y0; py <= y1; py++) {
+            for (let px = x0; px <= x1; px++) {
+              if (Math.hypot(px - cx, py - y) <= r * 0.72) {
+                total++;
+                if (data[py * grayMat.cols + px] < 145) dark++;
+              }
+            }
+          }
+          items.push({ cx, cy: y, r, innerRatio: total ? dark / total : 0 });
+        }
+        qMap.set(entry.qNum, { meanY: y, items });
+      }
+
+      const rows = [];
+      for (let q = 1; q <= qCount; q++) {
+        rows.push(qMap.get(q) || { meanY: 0, items: Array.from({ length: altCount }, () => ({ cx: 0, cy: 0, r: 8, innerRatio: 0 })) });
+      }
+      return rows;
+    }
+
     function runOmrPipeline(isAuto = false) {
       const qrInfo = decodeQrFromCanvas(capturedCanvas);
       const savedKeys = loadSavedKeysMap();
@@ -1229,40 +1284,36 @@
       cv.cvtColor(dst, gray, cv.COLOR_RGBA2GRAY);
 
       const threshold = (parseInt(document.getElementById("omrThreshold").value, 10) || 42) / 100;
-      const detectedRows = detectBubblesByContours(gray, qCount, altCount);
-      const official = keyRec?.answers || {};
-      const ctxOut = warpedCanvas.getContext("2d");
-
-      const details = [];
+      let detectedRows = detectBubblesByContours(gray, qCount, altCount);
       if (detectedRows) {
         modeLabel += " + contornos";
-        for (let q = 1; q <= qCount; q++) {
-          const row = detectedRows[q - 1];
-          const marked = [];
-          row.items.forEach((b, aIdx) => { if (b.innerRatio >= threshold) marked.push(letters[aIdx]); });
-          const readAns = marked.length === 1 ? marked[0] : (marked.length > 1 ? "DUPLA" : "-");
-          const expected = official[q] || null;
-          const { statusLabel, statusClass } = classifyAnswer(readAns, expected);
-
-          row.items.forEach((b, aIdx) => {
-            if (marked.includes(letters[aIdx])) {
-              ctxOut.beginPath(); ctxOut.arc(b.cx, b.cy, b.r + 3, 0, Math.PI * 2);
-              ctxOut.lineWidth = 3; ctxOut.strokeStyle = statusClass === "tag-ok" ? "#16a34a" : "#dc2626"; ctxOut.stroke();
-            }
-          });
-          details.push({ q, readAns, expected: expected || "-", statusLabel, statusClass });
-        }
-        playBeep("ok");
       } else {
-        modeLabel += " (contornos insuficientes — revisão manual)";
-        for (let q = 1; q <= qCount; q++) {
-          const expected = official[q] || null;
-          const { statusLabel, statusClass } = classifyAnswer("-", expected);
-          details.push({ q, readAns: "-", expected: expected || "-", statusLabel, statusClass });
-        }
-        playBeep("warn");
+        detectedRows = sampleGridFallback(gray, qCount, altCount, lastExam);
+        modeLabel += " + grelha fallback";
       }
 
+      const official = keyRec?.answers || {};
+      const ctxOut = warpedCanvas.getContext("2d");
+      const details = [];
+
+      for (let q = 1; q <= qCount; q++) {
+        const row = detectedRows[q - 1];
+        const marked = [];
+        row.items.forEach((b, aIdx) => { if (b.innerRatio >= threshold) marked.push(letters[aIdx]); });
+        const readAns = marked.length === 1 ? marked[0] : (marked.length > 1 ? "DUPLA" : "-");
+        const expected = official[q] || null;
+        const { statusLabel, statusClass } = classifyAnswer(readAns, expected);
+
+        row.items.forEach((b, aIdx) => {
+          if (marked.includes(letters[aIdx])) {
+            ctxOut.beginPath(); ctxOut.arc(b.cx, b.cy, b.r + 3, 0, Math.PI * 2);
+            ctxOut.lineWidth = 3; ctxOut.strokeStyle = statusClass === "tag-ok" ? "#16a34a" : "#dc2626"; ctxOut.stroke();
+          }
+        });
+        details.push({ q, readAns, expected: expected || "-", statusLabel, statusClass });
+      }
+
+      playBeep(anchorRes ? "ok" : "warn");
       activeReading = { examId: selectedId || "PRV-001", studentNum: qrInfo?.studentNum || null, qCount, altCount, details };
       renderActiveReadingAndSyncTurma(isAuto, modeLabel);
 
