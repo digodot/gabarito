@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leitor OMR — Detecção Automática de Grade (PWA)</title>
+  <title>Leitor OMR — 4 Âncoras, WarpPerspective &amp; Confirmação (PWA)</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1d4ed8" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -65,7 +65,6 @@
     .stage-pill { font-size: 0.78rem; font-weight: 800; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; background: var(--primary); color: #fff; }
     .stage-banner.ready .stage-pill { background: var(--success); }
 
-    .key-section { border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-bottom: 14px; background: #f8fafc; }
     .key-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
     .key-item { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .key-q { font-weight: 700; font-size: 0.88rem; min-width: 34px; }
@@ -78,12 +77,27 @@
 
     .camera-wrap { position: relative; width: 100%; max-width: 480px; margin: 0 auto; aspect-ratio: 3 / 4; background: #0f172a; border-radius: 12px; overflow: hidden; border: 2px solid #cbd5e1; }
     #cameraVideo { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .guide-overlay { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 16px; }
+    .guide-overlay { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; }
     .qr-box { width: 180px; height: 180px; margin: auto; border: 3px solid #38bdf8; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.45); }
-    .grid-box { width: 92%; height: 74%; margin: auto; border: 3px dashed #22c55e; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.25); }
-    .guide-label { text-align: center; color: #fff; font-size: 0.84rem; font-weight: 600; background: rgba(15, 23, 42, 0.82); padding: 7px 12px; border-radius: 8px; }
+    .anchor-marks { position: absolute; inset: 7%; pointer-events: none; display: none; }
+    .anchor-marks.active { display: block; }
+    .anchor-corner { position: absolute; width: 38px; height: 38px; border: 4px solid rgba(255, 255, 255, 0.82); transition: border-color 0.12s, transform 0.12s; }
+    .anchor-corner.locked { border-color: #22c55e; transform: scale(1.06); box-shadow: 0 0 12px rgba(34, 197, 94, 0.7); }
+    .ac-tl { top: 0; left: 0; border-right: 0; border-bottom: 0; border-top-left-radius: 6px; }
+    .ac-tr { top: 0; right: 0; border-left: 0; border-bottom: 0; border-top-right-radius: 6px; }
+    .ac-bl { bottom: 0; left: 0; border-right: 0; border-top: 0; border-bottom-left-radius: 6px; }
+    .ac-br { bottom: 0; right: 0; border-left: 0; border-top: 0; border-bottom-right-radius: 6px; }
+    .guide-label { text-align: center; color: #fff; font-size: 0.84rem; font-weight: 600; background: rgba(15, 23, 42, 0.84); padding: 7px 12px; border-radius: 8px; }
     .inline-check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; font-weight: 600; cursor: pointer; margin: 0; }
     .inline-check input { width: auto; }
+
+    .save-bar {
+      display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding: 12px 14px; border-radius: 10px; margin-top: 12px;
+      background: #fefce8; border: 1px solid #eab308;
+    }
+    .save-bar.show { display: flex; }
+
     .canvas-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 14px; }
     #capturedCanvas, #warpedCanvas { width: 100%; display: none; border-radius: 10px; border: 2px solid #cbd5e1; }
     #warpedCanvas { border-color: #16a34a; }
@@ -101,7 +115,7 @@
   <div class="container">
     <header>
       <h1>Leitor de Cartão-Resposta (OMR)</h1>
-      <p>Etapa 1: QR Code do Aluno → Etapa 2: Detecção Automática da Grade → Conferência Oficial</p>
+      <p>Etapa 1: QR Code do Aluno → Etapa 2: Alinhar 4 Âncoras → WarpPerspective → Confirmar e Salvar</p>
     </header>
 
     <div class="tabs">
@@ -174,7 +188,7 @@
       </div>
 
       <div class="card">
-        <h2>3. Gerar Cartões em PDF</h2>
+        <h2>3. Gerar Cartões em PDF (com 4 Âncoras)</h2>
         <button type="button" class="btn btn-primary" id="btnGeneratePdf" disabled>Gerar PDF com Cartões-Resposta</button>
         <div id="pdfStatus" class="status"></div>
       </div>
@@ -209,7 +223,7 @@
     <!-- ==================== PASSO 3 ==================== -->
     <div id="panel-step3" class="tab-panel">
       <div class="card">
-        <h2>Correção em 2 Etapas (QR Code → Foto da Grade)</h2>
+        <h2>Correção por Âncoras (QR Code → Marca d'Água → Warp → Salvar)</h2>
         <p class="hint" id="cvStatusText">Carregando OpenCV.js...</p>
 
         <div id="stageBanner" class="stage-banner">
@@ -225,26 +239,43 @@
           <video id="cameraVideo" autoplay playsinline muted></video>
           <div class="guide-overlay">
             <div id="guideQrBox" class="qr-box"></div>
-            <div id="guideGridBox" class="grid-box" style="display:none;"></div>
+            <div id="anchorMarks" class="anchor-marks">
+              <div id="ac-tl" class="anchor-corner ac-tl"></div>
+              <div id="ac-tr" class="anchor-corner ac-tr"></div>
+              <div id="ac-bl" class="anchor-corner ac-bl"></div>
+              <div id="ac-br" class="anchor-corner ac-br"></div>
+            </div>
             <div class="guide-label" id="guideLabel">Etapa 1: Enquadre o QR Code do aluno</div>
           </div>
         </div>
 
         <div class="row-actions" style="justify-content:center; margin-top:16px;">
           <button type="button" class="btn btn-success" id="btnStartCam">Abrir Câmera</button>
-          <button type="button" class="btn btn-primary" id="btnCapture" style="width:auto; padding:10px 18px; font-size:0.95rem;" disabled>Tirar Foto da Grade e Corrigir</button>
+          <button type="button" class="btn btn-primary" id="btnCapture" style="width:auto; padding:10px 18px; font-size:0.95rem;" disabled>Capturar Manualmente</button>
           <button type="button" class="btn btn-secondary" id="btnTorch" style="display:none;">Lanterna</button>
           <button type="button" class="btn btn-danger" id="btnStopCam" disabled>Fechar Câmera</button>
+          <label class="inline-check"><input type="checkbox" id="chkAutoAnchor" checked /> Auto-captura nas âncoras</label>
           <label class="inline-check"><input type="checkbox" id="chkBeepSound" checked /> Som</label>
         </div>
 
         <div class="row-actions" style="justify-content:center;">
           <label class="btn btn-secondary" style="margin:0; cursor:pointer;">
-            Enviar Foto da Grade (Galeria/PC)
+            Enviar Foto (Galeria/PC)
             <input type="file" id="uploadPhotoInput" accept="image/*" style="display:none;" />
           </label>
           <button type="button" class="btn btn-secondary" id="btnRotatePhoto" disabled>Girar 90°</button>
-          <button type="button" class="btn btn-secondary" id="btnRunOmr" disabled>Reprocessar Posição</button>
+          <button type="button" class="btn btn-secondary" id="btnRunOmr" disabled>Reprocessar Warp</button>
+        </div>
+
+        <div id="saveConfirmBar" class="save-bar">
+          <div>
+            <strong>Conferência concluída — Deseja salvar na turma?</strong>
+            <div class="hint" id="pendingSummary" style="margin:2px 0 0;">-</div>
+          </div>
+          <div class="row-actions" style="margin:0;">
+            <button type="button" class="btn btn-success" id="btnConfirmSave">Salvar Resultado</button>
+            <button type="button" class="btn btn-secondary" id="btnDiscardSave">Descartar / Ler Novamente</button>
+          </div>
         </div>
 
         <div class="grid" style="margin-top:14px;">
@@ -262,7 +293,7 @@
       </div>
 
       <div class="card" id="omrResultCard" style="display:none;">
-        <h2>Resultado Individual (Conferido com Gabarito Oficial)</h2>
+        <h2>Resultado Individual (Prévia — aguarda salvar)</h2>
         <div id="omrMetaInfo" class="hint"></div>
         <div class="kpi-grid">
           <div class="kpi"><strong id="kpiScore">-</strong><span>Nota (0–10)</span></div>
@@ -276,7 +307,7 @@
       </div>
 
       <div class="card">
-        <h2>Resultados da Turma</h2>
+        <h2>Resultados Salvos da Turma</h2>
         <div class="row-actions">
           <button type="button" class="btn btn-success" id="btnExportClassXlsx">Exportar (.xlsx)</button>
           <button type="button" class="btn btn-secondary" id="btnExportClassCsv">Exportar CSV</button>
@@ -294,7 +325,7 @@
     const { jsPDF } = window.jspdf;
     const STORAGE_KEYS = "omr_answer_keys_v1", STORAGE_LAST_EXAM = "omr_last_exam_v1", STORAGE_RESULTS = "omr_class_results_v1";
     let opencvReady = false;
-    function onOpenCvReady() { opencvReady = true; document.getElementById("cvStatusText").textContent = "OpenCV.js pronto! Detecção automática de bordas ativa."; }
+    function onOpenCvReady() { opencvReady = true; document.getElementById("cvStatusText").textContent = "OpenCV.js pronto! WarpPerspective por 4 âncoras ativo."; }
 
     let audioCtx = null;
     function playBeep(type = "ok") {
@@ -304,11 +335,11 @@
         const now = audioCtx.currentTime;
         const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
         osc.type = type === "ok" ? "sine" : "triangle";
-        osc.frequency.setValueAtTime(type === "ok" ? 1180 : 320, now);
-        gain.gain.setValueAtTime(0.13, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.frequency.setValueAtTime(type === "ok" ? 1240 : 340, now);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
         osc.connect(gain); gain.connect(audioCtx.destination);
-        osc.start(now); osc.stop(now + 0.13);
+        osc.start(now); osc.stop(now + 0.15);
       } catch (_) {}
     }
 
@@ -318,27 +349,39 @@
     let classResults = JSON.parse(localStorage.getItem(STORAGE_RESULTS) || "[]");
     let lockedStudent = null;
     let scanStage = "qr";
+    let alignStreak = 0;
+    let captureCooldown = false;
+    let pendingResult = null;
     let activeReading = { examId: "PRV-001", studentNum: null, qCount: 30, altCount: 5, details: [] };
 
     document.getElementById("examDate").valueAsDate = new Date();
 
     function updateStageUI() {
       const banner = document.getElementById("stageBanner"), pill = document.getElementById("stagePill"), title = document.getElementById("stageTitle"), sub = document.getElementById("stageSubtitle");
-      const qrBox = document.getElementById("guideQrBox"), gridBox = document.getElementById("guideGridBox"), gLabel = document.getElementById("guideLabel");
+      const qrBox = document.getElementById("guideQrBox"), marks = document.getElementById("anchorMarks"), gLabel = document.getElementById("guideLabel");
       if (!lockedStudent || scanStage === "qr") {
         banner.classList.remove("ready"); pill.textContent = "Etapa 1 de 2"; title.textContent = "Escaneie o QR Code do aluno";
-        sub.textContent = "Assim que o QR for lido, o sistema libera a foto apenas da grade.";
-        qrBox.style.display = "block"; gridBox.style.display = "none"; gLabel.textContent = "Etapa 1: Enquadre o QR Code do aluno";
+        sub.textContent = "Aponte a câmera para o QR Code no topo do cartão.";
+        qrBox.style.display = "block"; marks.classList.remove("active"); gLabel.textContent = "Etapa 1: Enquadre o QR Code do aluno";
       } else {
         banner.classList.add("ready"); pill.textContent = "Etapa 2 de 2";
-        title.textContent = `Aluno identificado: Nº ${String(lockedStudent.studentNum).padStart(2, "0")} — ${findStudentName(lockedStudent.studentNum)} (${lockedStudent.examId})`;
-        sub.textContent = "Agora tire uma foto da grade de respostas; as bordas serão detectadas automaticamente.";
-        qrBox.style.display = "none"; gridBox.style.display = "block"; gLabel.textContent = "Etapa 2: Enquadre a grade de bolinhas e tire a foto";
+        title.textContent = `Aluno: Nº ${String(lockedStudent.studentNum).padStart(2, "0")} — ${findStudentName(lockedStudent.studentNum)} (${lockedStudent.examId})`;
+        sub.textContent = "Alinhe os 4 cantos escuros do cartão com as marcas d'água verdes para disparar o bip.";
+        qrBox.style.display = "none"; marks.classList.add("active"); gLabel.textContent = "Etapa 2: Alinhe os 4 cantos do cartão às marcas d'água";
       }
     }
 
+    function setAnchorLockUI(locks) {
+      ["tl", "tr", "bl", "br"].forEach((k, i) => {
+        document.getElementById("ac-" + k)?.classList.toggle("locked", !!locks[i]);
+      });
+    }
+
     document.getElementById("btnResetStudent").addEventListener("click", () => {
-      lockedStudent = null; scanStage = "qr"; updateStageUI(); if (camStream) startQrLoop();
+      lockedStudent = null; scanStage = "qr"; alignStreak = 0; captureCooldown = false;
+      setAnchorLockUI([false, false, false, false]);
+      updateStageUI();
+      if (camStream) startScanLoop();
     });
 
     document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -435,6 +478,12 @@
       return entries;
     }
 
+    function drawPdfAnchors(doc, x0, y0, x1, y1) {
+      const s = 6.5;
+      doc.setFillColor(15, 23, 42);
+      [[x0, y0], [x1 - s, y0], [x0, y1 - s], [x1 - s, y1 - s]].forEach(([x, y]) => doc.rect(x, y, s, s, "F"));
+    }
+
     btnGeneratePdf.addEventListener("click", async () => {
       const schoolName = document.getElementById("schoolName").value.trim() || "Escola", examTitle = document.getElementById("examTitle").value.trim() || "Avaliação";
       const examId = (document.getElementById("examId").value.trim() || "PRV-001").toUpperCase(), className = document.getElementById("className").value.trim() || "-";
@@ -454,6 +503,9 @@
         doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.text(`Turma: ${className} | Código: ${examId} | ${qCount}Q`, 18, 32);
         doc.setFont("helvetica", "bold"); doc.text(`Nº ${String(s.numero).padStart(2, "0")} — ${s.nome.toUpperCase()}`, 18, 50);
         const qr = await generateQRDataURL(`${examId}|${s.numero}|${qCount}|${altCount}`); if (qr) doc.addImage(qr, "PNG", 162, 14, 30, 30);
+
+        drawPdfAnchors(doc, 12, 68, 198, 284);
+
         let qVis = 0;
         for (let idx = 0; idx < entries.length; idx++) {
           const e = entries[idx], cIdx = Math.floor(idx / rowsPerCol), rIdx = idx % rowsPerCol, sx = gridLeft + cIdx * colWidth + 4.5, y = gridTop + 11 + rIdx * rowHeight;
@@ -464,7 +516,7 @@
           for (let a = 0; a < altCount; a++) { const bx = bx0 + a * step; doc.setFillColor(255, 255, 255); doc.circle(bx, y, bubbleRadius, "FD"); doc.text(letters[a], bx, y + 0.9, { align: "center" }); }
         }
       }
-      doc.save(`cartoes_${examId}_${qCount}q.pdf`); showStatus(document.getElementById("pdfStatus"), "PDF gerado!");
+      doc.save(`cartoes_${examId}_${qCount}q.pdf`); showStatus(document.getElementById("pdfStatus"), "PDF gerado com 4 âncoras!");
     });
 
     // Passo 2
@@ -510,32 +562,94 @@
     document.getElementById("importKeyInput").addEventListener("change", (e) => { const f = e.target.files[0]; if (!f) return; const fr = new FileReader(); fr.onload = (evt) => { currentKeyAnswers = JSON.parse(evt.target.result).answers || {}; renderAnswerKeyEditor(); }; fr.readAsText(f); });
     document.getElementById("keyNumQuestions").addEventListener("change", renderAnswerKeyEditor); document.getElementById("keyNumAlternatives").addEventListener("change", renderAnswerKeyEditor);
 
-    // Passo 3
-    let camStream = null, torchOn = false, qrTimer = null;
+    // Passo 3: QR -> Âncoras na Câmera -> WarpPerspective -> Bip -> Confirmar para Salvar
+    let camStream = null, torchOn = false, scanTimer = null;
     const cameraVideo = document.getElementById("cameraVideo"), capturedCanvas = document.getElementById("capturedCanvas"), warpedCanvas = document.getElementById("warpedCanvas");
     const btnStartCam = document.getElementById("btnStartCam"), btnStopCam = document.getElementById("btnStopCam"), btnCapture = document.getElementById("btnCapture"), btnTorch = document.getElementById("btnTorch"), btnRotatePhoto = document.getElementById("btnRotatePhoto"), btnRunOmr = document.getElementById("btnRunOmr"), camStatus = document.getElementById("camStatus");
 
-    function stopQrLoop() { if (qrTimer) { clearInterval(qrTimer); qrTimer = null; } }
-    function stopCamera() { stopQrLoop(); if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; } cameraVideo.srcObject = null; btnStartCam.disabled = false; btnStopCam.disabled = true; btnCapture.disabled = true; btnTorch.style.display = "none"; }
+    function stopScanLoop() { if (scanTimer) { clearInterval(scanTimer); scanTimer = null; } }
+    function stopCamera() {
+      stopScanLoop();
+      if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+      cameraVideo.srcObject = null; btnStartCam.disabled = false; btnStopCam.disabled = true; btnCapture.disabled = true; btnTorch.style.display = "none";
+      setAnchorLockUI([false, false, false, false]);
+    }
     function parseQrPayload(raw) { if (!raw) return null; const p = raw.split("|"); if (p.length < 4) return null; return { examId: p[0].toUpperCase(), studentNum: parseInt(p[1], 10) || null, qCount: parseInt(p[2], 10) || 30, altCount: parseInt(p[3], 10) || 5 }; }
 
-    function startQrLoop() {
-      stopQrLoop();
+    function findDarkAnchorInRegion(grayMat, rx0, ry0, rx1, ry1) {
+      const w = grayMat.cols, h = grayMat.rows, data = grayMat.data;
+      const x0 = Math.max(0, Math.floor(rx0)), y0 = Math.max(0, Math.floor(ry0));
+      const x1 = Math.min(w - 1, Math.ceil(rx1)), y1 = Math.min(h - 1, Math.ceil(ry1));
+      const win = Math.max(8, Math.round(Math.min(w, h) * 0.035));
+      let bestScore = Infinity, bestPt = null;
+      for (let y = y0; y <= y1 - win; y += 3) {
+        for (let x = x0; x <= x1 - win; x += 3) {
+          let sum = 0, n = 0;
+          for (let dy = 0; dy < win; dy += 2) {
+            const row = (y + dy) * w;
+            for (let dx = 0; dx < win; dx += 2) { sum += data[row + x + dx]; n++; }
+          }
+          const avg = sum / Math.max(1, n);
+          if (avg < bestScore) { bestScore = avg; bestPt = { x: x + win / 2, y: y + win / 2, avg }; }
+        }
+      }
+      return bestPt && bestPt.avg < 110 ? bestPt : null;
+    }
+
+    function detectFourAnchors(canvasEl) {
+      if (!opencvReady || typeof cv === "undefined") return { ok: false, locks: [false, false, false, false], pts: null };
+      const src = cv.imread(canvasEl), gray = new cv.Mat();
+      cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+      const w = gray.cols, h = gray.rows;
+      const padX = w * 0.07, padY = h * 0.07, box = Math.min(w, h) * 0.22;
+
+      const tl = findDarkAnchorInRegion(gray, padX * 0.4, padY * 0.4, padX + box, padY + box);
+      const tr = findDarkAnchorInRegion(gray, w - padX - box, padY * 0.4, w - padX * 0.4, padY + box);
+      const bl = findDarkAnchorInRegion(gray, padX * 0.4, h - padY - box, padX + box, h - padY * 0.4);
+      const br = findDarkAnchorInRegion(gray, w - padX - box, h - padY - box, w - padX * 0.4, h - padY * 0.4);
+      src.delete(); gray.delete();
+
+      const locks = [!!tl, !!tr, !!bl, !!br];
+      const ok = locks.every(Boolean);
+      return { ok, locks, pts: ok ? [tl, tr, bl, br] : null };
+    }
+
+    function startScanLoop() {
+      stopScanLoop();
       const tmp = document.createElement("canvas"), tctx = tmp.getContext("2d", { willReadFrequently: true });
-      qrTimer = setInterval(() => {
-        if (!camStream || !cameraVideo.videoWidth || lockedStudent) return;
+      scanTimer = setInterval(() => {
+        if (!camStream || !cameraVideo.videoWidth) return;
         tmp.width = 480; tmp.height = Math.round((cameraVideo.videoHeight / cameraVideo.videoWidth) * 480);
         tctx.drawImage(cameraVideo, 0, 0, tmp.width, tmp.height);
-        const img = tctx.getImageData(0, 0, tmp.width, tmp.height);
-        const code = window.jsQR ? jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" }) : null;
-        const parsed = parseQrPayload(code?.data);
-        if (parsed && parsed.studentNum) {
-          lockedStudent = parsed; scanStage = "bubbles";
-          const sel = document.getElementById("omrExamSelect"); if ([...sel.options].some((o) => o.value === parsed.examId)) sel.value = parsed.examId;
-          playBeep("ok"); stopQrLoop(); updateStageUI();
-          showStatus(camStatus, `Aluno Nº ${parsed.studentNum} identificado! Agora tire a foto da grade.`);
+
+        if (!lockedStudent) {
+          const img = tctx.getImageData(0, 0, tmp.width, tmp.height);
+          const code = window.jsQR ? jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" }) : null;
+          const parsed = parseQrPayload(code?.data);
+          if (parsed && parsed.studentNum) {
+            lockedStudent = parsed; scanStage = "bubbles"; alignStreak = 0;
+            const sel = document.getElementById("omrExamSelect"); if ([...sel.options].some((o) => o.value === parsed.examId)) sel.value = parsed.examId;
+            playBeep("ok"); updateStageUI();
+            showStatus(camStatus, `Aluno Nº ${parsed.studentNum} identificado! Alinhe as 4 âncoras.`);
+          }
+          return;
         }
-      }, 220);
+
+        const det = detectFourAnchors(tmp);
+        setAnchorLockUI(det.locks);
+        if (det.ok) {
+          alignStreak++;
+          document.getElementById("guideLabel").textContent = `Âncoras alinhadas (${alignStreak}/3) — mantenha firme`;
+          if (document.getElementById("chkAutoAnchor")?.checked && alignStreak >= 3 && !captureCooldown) {
+            captureCooldown = true; alignStreak = 0;
+            captureAndProcess(true);
+            setTimeout(() => { captureCooldown = false; }, 1800);
+          }
+        } else {
+          alignStreak = 0;
+          document.getElementById("guideLabel").textContent = `Etapa 2: Âncoras detectadas ${det.locks.filter(Boolean).length}/4`;
+        }
+      }, 240);
     }
 
     btnStartCam.addEventListener("click", async () => {
@@ -545,102 +659,63 @@
         const track = camStream.getVideoTracks()[0], caps = track.getCapabilities?.() || {};
         if (caps.torch) btnTorch.style.display = "inline-flex";
         if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous")) track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
-        updateStageUI(); if (!lockedStudent) startQrLoop();
+        updateStageUI(); startScanLoop();
       } catch (err) { showStatus(camStatus, "Erro na câmera: " + err.message, true); }
     });
     btnStopCam.addEventListener("click", () => { stopCamera(); showStatus(camStatus, "Câmera fechada."); });
     btnTorch.addEventListener("click", async () => { if (!camStream) return; torchOn = !torchOn; await camStream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: torchOn }] }); });
-    btnCapture.addEventListener("click", () => {
+
+    function captureAndProcess(fromAutoAnchor = false) {
       if (!cameraVideo.videoWidth) return;
       capturedCanvas.width = cameraVideo.videoWidth; capturedCanvas.height = cameraVideo.videoHeight;
       capturedCanvas.getContext("2d").drawImage(cameraVideo, 0, 0);
-      capturedCanvas.style.display = "block"; btnRotatePhoto.disabled = false; btnRunOmr.disabled = false; runOmrPipeline();
-    });
+      capturedCanvas.style.display = "block"; btnRotatePhoto.disabled = false; btnRunOmr.disabled = false;
+      runOmrPipeline(fromAutoAnchor);
+    }
+    btnCapture.addEventListener("click", () => captureAndProcess(false));
+
     document.getElementById("uploadPhotoInput").addEventListener("change", (e) => {
       const f = e.target.files[0]; if (!f) return; const img = new Image();
-      img.onload = () => { capturedCanvas.width = img.width; capturedCanvas.height = img.height; capturedCanvas.getContext("2d").drawImage(img, 0, 0); capturedCanvas.style.display = "block"; btnRotatePhoto.disabled = false; btnRunOmr.disabled = false; runOmrPipeline(); };
+      img.onload = () => { capturedCanvas.width = img.width; capturedCanvas.height = img.height; capturedCanvas.getContext("2d").drawImage(img, 0, 0); capturedCanvas.style.display = "block"; btnRotatePhoto.disabled = false; btnRunOmr.disabled = false; runOmrPipeline(false); };
       img.src = URL.createObjectURL(f);
     });
     btnRotatePhoto.addEventListener("click", () => {
       const tmp = document.createElement("canvas"); tmp.width = capturedCanvas.height; tmp.height = capturedCanvas.width;
       const ctx = tmp.getContext("2d"); ctx.translate(tmp.width / 2, tmp.height / 2); ctx.rotate(Math.PI / 2); ctx.drawImage(capturedCanvas, -capturedCanvas.width / 2, -capturedCanvas.height / 2);
-      capturedCanvas.width = tmp.width; capturedCanvas.height = tmp.height; capturedCanvas.getContext("2d").drawImage(tmp, 0, 0); runOmrPipeline();
+      capturedCanvas.width = tmp.width; capturedCanvas.height = tmp.height; capturedCanvas.getContext("2d").drawImage(tmp, 0, 0); runOmrPipeline(false);
     });
-    btnRunOmr.addEventListener("click", runOmrPipeline);
+    btnRunOmr.addEventListener("click", () => runOmrPipeline(false));
 
-    // Detecção automática das bordas da grade por projeção de densidade escura
-    function detectGridBoundsAuto(grayMat) {
-      const h = grayMat.rows, w = grayMat.cols;
-      const blur = new cv.Mat(), bw = new cv.Mat();
-      cv.GaussianBlur(grayMat, blur, new cv.Size(5, 5), 0);
-      cv.adaptiveThreshold(blur, bw, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 25, 9);
-
-      const rowProj = new Float32Array(h);
-      const colProj = new Float32Array(w);
-      const data = bw.data;
-
-      for (let y = 0; y < h; y++) {
-        let sum = 0, rowOff = y * w;
-        for (let x = 0; x < w; x++) if (data[rowOff + x]) sum++;
-        rowProj[y] = sum / w;
+    function applyPerspectiveWarp(srcCanvas, outCanvas) {
+      outCanvas.width = 1000; outCanvas.height = 1200;
+      const ctxOut = outCanvas.getContext("2d");
+      if (!opencvReady || typeof cv === "undefined") {
+        ctxOut.drawImage(srcCanvas, 0, 0, 1000, 1200);
+        return false;
       }
-      for (let x = 0; x < w; x++) {
-        let sum = 0;
-        for (let y = 0; y < h; y++) if (data[y * w + x]) sum++;
-        colProj[x] = sum / h;
+      const det = detectFourAnchors(srcCanvas);
+      if (!det.ok || !det.pts) {
+        ctxOut.drawImage(srcCanvas, 0, 0, 1000, 1200);
+        return false;
       }
-      blur.delete(); bw.delete();
-
-      const smooth = (arr, win) => {
-        const out = new Float32Array(arr.length);
-        for (let i = 0; i < arr.length; i++) {
-          let s = 0, n = 0;
-          for (let k = -win; k <= win; k++) { const j = i + k; if (j >= 0 && j < arr.length) { s += arr[j]; n++; } }
-          out[i] = s / n;
-        }
-        return out;
-      };
-
-      const rS = smooth(rowProj, 10), cS = smooth(colProj, 10);
-      const maxR = Math.max(...rS), maxC = Math.max(...cS);
-      const rThr = Math.max(0.035, maxR * 0.28), cThr = Math.max(0.035, maxC * 0.28);
-
-      const findSpan = (arr, thr, minFrac) => {
-        let bestLen = 0, bestStart = 0, bestEnd = arr.length - 1, curStart = -1;
-        for (let i = 0; i < arr.length; i++) {
-          if (arr[i] >= thr) { if (curStart === -1) curStart = i; }
-          else if (curStart !== -1) {
-            const len = i - curStart;
-            if (len > bestLen) { bestLen = len; bestStart = curStart; bestEnd = i - 1; }
-            curStart = -1;
-          }
-        }
-        if (curStart !== -1 && (arr.length - curStart) > bestLen) { bestLen = arr.length - curStart; bestStart = curStart; bestEnd = arr.length - 1; }
-        return bestLen >= arr.length * minFrac ? [bestStart, bestEnd] : null;
-      };
-
-      const ySpan = findSpan(rS, rThr, 0.25), xSpan = findSpan(cS, cThr, 0.25);
-      if (!ySpan || !xSpan) {
-        return { left: w * 0.08, right: w * 0.92, top: h * 0.08, bottom: h * 0.92, detected: false };
-      }
-
-      return {
-        left: Math.max(0, xSpan[0] - w * 0.015),
-        right: Math.min(w, xSpan[1] + w * 0.015),
-        top: Math.max(0, ySpan[0] - h * 0.015),
-        bottom: Math.min(h, ySpan[1] + h * 0.015),
-        detected: true
-      };
+      const [tl, tr, bl, br] = det.pts;
+      const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [tl.x, tl.y, tr.x, tr.y, br.x, br.y, bl.x, bl.y]);
+      const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [45, 45, 955, 45, 955, 1155, 45, 1155]);
+      const M = cv.getPerspectiveTransform(srcTri, dstTri);
+      const srcMat = cv.imread(srcCanvas), dstMat = new cv.Mat();
+      cv.warpPerspective(srcMat, dstMat, M, new cv.Size(1000, 1200), cv.INTER_LINEAR, cv.BORDER_REPLICATE);
+      cv.imshow(outCanvas, dstMat);
+      srcTri.delete(); dstTri.delete(); M.delete(); srcMat.delete(); dstMat.delete();
+      return true;
     }
 
-    function sampleGridByBounds(grayMat, qCount, altCount, lastExam, bounds, offXpct, offYpct) {
+    function sampleGridByBounds(grayMat, qCount, altCount, lastExam, offXpct, offYpct) {
       const cols = lastExam?.colsSetting && lastExam.colsSetting !== "auto" ? parseInt(lastExam.colsSetting, 10) : (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4)));
       const entries = buildQuestionEntries(qCount, !!lastExam?.useSubjects, lastExam?.subjects || subjects);
       const rowsPerCol = Math.ceil(entries.length / cols);
       const w = grayMat.cols, h = grayMat.rows, data = grayMat.data;
-
       const dx = w * offXpct, dy = h * offYpct;
-      const left = bounds.left + dx, right = bounds.right + dx, top = bounds.top + dy, bottom = bounds.bottom + dy;
+      const left = 55 + dx, right = 945 + dx, top = 65 + dy, bottom = 1135 + dy;
       const colW = (right - left) / cols, rowH = (bottom - top) / Math.max(1, rowsPerCol);
       const r = Math.max(5, Math.min(16, rowH * 0.30));
       const qMap = new Map();
@@ -665,7 +740,7 @@
       return Array.from({ length: qCount }, (_, i) => qMap.get(i + 1) || { items: Array.from({ length: altCount }, () => ({ cx: 0, cy: 0, r: 8, innerRatio: 0, delta: 0, raw: 0 })) });
     }
 
-    function runOmrPipeline() {
+    function runOmrPipeline(fromAutoAnchor = false) {
       if (!opencvReady || typeof cv === "undefined") return showStatus(camStatus, "Aguarde o OpenCV.js carregar.", true);
       const savedKeys = loadSavedKeysMap();
       const examId = lockedStudent?.examId || document.getElementById("omrExamSelect").value || "PRV-001";
@@ -675,25 +750,15 @@
       const altCount = keyRec?.altCount || lockedStudent?.altCount || lastExam?.altCount || 5;
       const letters = ["A", "B", "C", "D", "E"].slice(0, altCount);
 
-      warpedCanvas.width = 1000; warpedCanvas.height = 1200; warpedCanvas.style.display = "block";
+      warpedCanvas.style.display = "block";
+      const warpedOk = applyPerspectiveWarp(capturedCanvas, warpedCanvas);
       const ctxOut = warpedCanvas.getContext("2d");
-      ctxOut.drawImage(capturedCanvas, 0, 0, 1000, 1200);
 
       const src = cv.imread(warpedCanvas), gray = new cv.Mat();
       cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-      const bounds = detectGridBoundsAuto(gray);
-
-      // Desenha a caixa detectada automaticamente para conferência visual
-      ctxOut.save();
-      ctxOut.setLineDash([8, 6]);
-      ctxOut.lineWidth = 3;
-      ctxOut.strokeStyle = bounds.detected ? "#06b6d4" : "#f59e0b";
-      ctxOut.strokeRect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
-      ctxOut.restore();
-
       const offX = (parseFloat(document.getElementById("gridOffsetX").value) || 0) / 100;
       const offY = (parseFloat(document.getElementById("gridOffsetY").value) || 0) / 100;
-      const rows = sampleGridByBounds(gray, qCount, altCount, lastExam, bounds, offX, offY);
+      const rows = sampleGridByBounds(gray, qCount, altCount, lastExam, offX, offY);
       src.delete(); gray.delete();
 
       const thrPct = (parseInt(document.getElementById("omrThreshold").value, 10) || 40) / 100;
@@ -716,9 +781,9 @@
         details.push({ q, readAns, expected: expected || "-", ...cls });
       }
 
-      playBeep(bounds.detected ? "ok" : "warn");
+      playBeep("ok");
       activeReading = { examId, studentNum: lockedStudent?.studentNum || null, qCount, altCount, details };
-      renderActiveReadingAndSyncTurma(bounds.detected ? "Bordas detectadas automaticamente" : "Bordas em fallback (ajuste X/Y)");
+      renderActiveReadingPreview(warpedOk ? "WarpPerspective 4 âncoras OK" : "Fallback sem warp (ajuste manual)");
     }
 
     function classifyAnswer(readAns, expected) {
@@ -732,9 +797,10 @@
       const letters = ["A", "B", "C", "D", "E"].slice(0, activeReading.altCount), cycle = ["-", ...letters, "DUPLA"];
       const item = activeReading.details.find((d) => d.q === qNum); if (!item) return;
       item.readAns = cycle[(cycle.indexOf(item.readAns) + 1) % cycle.length];
-      renderActiveReadingAndSyncTurma("Editado manualmente");
+      renderActiveReadingPreview("Editado manualmente");
     }
-    function renderActiveReadingAndSyncTurma(modeLabel = "") {
+
+    function renderActiveReadingPreview(modeLabel = "") {
       const official = loadSavedKeysMap()[activeReading.examId]?.answers || {};
       let hits = 0, wrong = 0, blank = 0, graded = 0;
       activeReading.details.forEach((d) => {
@@ -749,9 +815,25 @@
         `<tr><td><strong>${String(d.q).padStart(2, "0")}</strong></td><td><button type="button" class="cycle-btn" onclick="cycleQuestionAnswer(${d.q})">${d.readAns}</button></td><td>${d.expected}</td><td class="${d.statusClass}">${d.statusLabel}</td></tr>`
       ).join("");
       document.getElementById("omrResultCard").style.display = "block";
-      recordOmrResult({ examId: activeReading.examId, studentNum: activeReading.studentNum, score, hits, gradedCount: graded, details: activeReading.details, qCount: activeReading.qCount });
-      showStatus(camStatus, `${modeLabel} — ${graded > 0 ? "Nota calculada!" : "Salve o gabarito oficial no Passo 2."}`);
+
+      pendingResult = { examId: activeReading.examId, studentNum: activeReading.studentNum, score, hits, gradedCount: graded, hitsText: graded > 0 ? `${hits}/${graded}` : "-", details: activeReading.details, qCount: activeReading.qCount };
+      document.getElementById("pendingSummary").textContent = `Aluno Nº ${pendingResult.studentNum || "-"} (${findStudentName(pendingResult.studentNum)}) • Nota ${score} (${pendingResult.hitsText})`;
+      document.getElementById("saveConfirmBar").classList.add("show");
+      showStatus(camStatus, `${modeLabel} — Confirme na barra amarela para salvar na turma.`);
     }
+
+    document.getElementById("btnConfirmSave").addEventListener("click", () => {
+      if (!pendingResult) return;
+      recordOmrResult(pendingResult);
+      pendingResult = null;
+      document.getElementById("saveConfirmBar").classList.remove("show");
+      showStatus(camStatus, "Resultado salvo na turma!");
+    });
+    document.getElementById("btnDiscardSave").addEventListener("click", () => {
+      pendingResult = null;
+      document.getElementById("saveConfirmBar").classList.remove("show");
+      showStatus(camStatus, "Leitura descartada. Alinhe as 4 âncoras para tentar novamente.");
+    });
 
     function findStudentName(num) { if (!num) return "Aluno não identificado"; return students.find((s) => Number(s.numero) === Number(num))?.nome || `Chamada ${String(num).padStart(2, "0")}`; }
     function computeSubjectSummary(details, qCount) {
@@ -768,7 +850,7 @@
     }
     function renderClassResults() {
       const tb = document.getElementById("classResultsTbody");
-      tb.innerHTML = classResults.length ? classResults.map((r, i) => `<tr><td>${r.studentNum || "-"}</td><td>${r.studentName}</td><td>${r.examId}</td><td><strong>${r.score}</strong></td><td>${r.hitsText}</td><td>${r.subjectSummary}</td><td>${r.updatedAt}</td><td><button type="button" class="btn btn-danger" onclick="removeClassResult(${i})">X</button></td></tr>`).join("") : `<tr><td colspan="8" class="hint">Sem leituras.</td></tr>`;
+      tb.innerHTML = classResults.length ? classResults.map((r, i) => `<tr><td>${r.studentNum || "-"}</td><td>${r.studentName}</td><td>${r.examId}</td><td><strong>${r.score}</strong></td><td>${r.hitsText}</td><td>${r.subjectSummary}</td><td>${r.updatedAt}</td><td><button type="button" class="btn btn-danger" onclick="removeClassResult(${i})">X</button></td></tr>`).join("") : `<tr><td colspan="8" class="hint">Sem leituras salvas.</td></tr>`;
     }
     function removeClassResult(i) { classResults.splice(i, 1); localStorage.setItem(STORAGE_RESULTS, JSON.stringify(classResults)); renderClassResults(); }
     document.getElementById("btnClearClassResults").addEventListener("click", () => { classResults = []; localStorage.removeItem(STORAGE_RESULTS); renderClassResults(); });
