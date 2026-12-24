@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leitor OMR — 4 Âncoras, WarpPerspective &amp; Confirmação (PWA)</title>
+  <title>Leitor OMR — ROI Âncoras + Fallback Grelha (PWA)</title>
   <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#1d4ed8" />
+  <meta name="theme-color" content="#4f46e5" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
@@ -13,121 +13,332 @@
   <script async src="https://docs.opencv.org/4.9.0/opencv.js" onload="onOpenCvReady()"></script>
   <style>
     :root {
-      --primary: #1d4ed8; --primary-hover: #1e40af; --bg: #f1f5f9;
-      --card: #ffffff; --text: #0f172a; --muted: #64748b; --border: #cbd5e1;
-      --success: #15803d; --warn: #b45309; --danger: #b91c1c;
+      --primary: #4f46e5;
+      --primary-2: #7c3aed;
+      --primary-hover: #4338ca;
+      --accent: #22d3ee;
+      --bg: #f3f4fb;
+      --card: #ffffff;
+      --card-2: #f7f8fe;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e3e6f2;
+      --border-strong: #cdd3e8;
+      --input-bg: #ffffff;
+      --success: #15803d;
+      --success-solid: #16a34a;
+      --success-bg: #dcfce7;
+      --success-bd: #86efac;
+      --warn: #b45309;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --danger-bd: #fca5a5;
+      --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 10px 28px -12px rgba(79, 70, 229, .22);
+      --radius: 18px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0a0f1f;
+        --card: #121a31;
+        --card-2: #0e1529;
+        --text: #e8ecfb;
+        --muted: #97a1c0;
+        --border: #222c4b;
+        --border-strong: #33406a;
+        --input-bg: #0e1529;
+        --success: #4ade80;
+        --success-bg: rgba(34, 197, 94, .14);
+        --success-bd: rgba(34, 197, 94, .4);
+        --warn: #fbbf24;
+        --danger: #f87171;
+        --danger-bg: rgba(239, 68, 68, .14);
+        --danger-bd: rgba(239, 68, 68, .4);
+        --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 14px 34px -14px rgba(0, 0, 0, .7);
+      }
     }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 24px 16px; }
-    .container { max-width: 980px; margin: 0 auto; }
-    header { text-align: center; margin-bottom: 18px; }
-    header h1 { margin: 0 0 6px; font-size: 1.7rem; }
-    header p { margin: 0; color: var(--muted); }
-    .tabs { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
-    .tab-btn { flex: 1; min-width: 190px; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--border); background: #fff; font-weight: 700; cursor: pointer; color: var(--muted); }
-    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      padding: 20px 14px 48px;
+      min-height: 100vh;
+      background:
+        radial-gradient(900px 420px at 8% -8%, rgba(124, 58, 237, .16), transparent 60%),
+        radial-gradient(800px 420px at 100% 0%, rgba(34, 211, 238, .14), transparent 55%),
+        var(--bg);
+      background-attachment: fixed;
+    }
+    .container { max-width: 1000px; margin: 0 auto; }
+
+    /* ---------- Cabeçalho ---------- */
+    .hero {
+      display: flex; gap: 18px; align-items: center;
+      padding: 22px 24px; margin-bottom: 18px; border-radius: 24px; color: #fff;
+      background: linear-gradient(120deg, #4338ca 0%, #6d28d9 55%, #0891b2 120%);
+      box-shadow: 0 18px 40px -18px rgba(67, 56, 202, .7);
+      position: relative; overflow: hidden;
+    }
+    .hero::after {
+      content: ""; position: absolute; right: -60px; top: -60px; width: 220px; height: 220px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 255, 255, .22), transparent 70%);
+    }
+    .hero-icon {
+      flex: 0 0 auto; width: 60px; height: 60px; border-radius: 18px; display: grid; place-items: center;
+      background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .28);
+      backdrop-filter: blur(6px);
+    }
+    .hero-icon svg { width: 34px; height: 34px; }
+    .hero h1 { margin: 0 0 4px; font-size: 1.55rem; letter-spacing: -.02em; line-height: 1.15; }
+    .hero h1 .grad { background: linear-gradient(90deg, #a5f3fc, #fff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .hero p { margin: 0; opacity: .88; font-size: .93rem; max-width: 60ch; }
+    .hero-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .hero-chips span {
+      font-size: .72rem; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+      background: rgba(255, 255, 255, .15); border: 1px solid rgba(255, 255, 255, .25);
+    }
+
+    /* ---------- Abas (stepper) ---------- */
+    .tabs {
+      display: flex; gap: 8px; margin-bottom: 18px; padding: 6px; flex-wrap: wrap;
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow);
+      position: sticky; top: 8px; z-index: 20;
+    }
+    .tab-btn {
+      flex: 1; min-width: 150px; display: flex; align-items: center; justify-content: center; gap: 10px;
+      padding: 11px 14px; border-radius: 13px; border: none; background: transparent;
+      font: inherit; font-weight: 700; font-size: .92rem; cursor: pointer; color: var(--muted);
+      transition: background .2s, color .2s, transform .1s;
+    }
+    .tab-btn:hover { background: var(--card-2); color: var(--text); }
+    .tab-btn:active { transform: scale(.98); }
+    .tab-num {
+      width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+      font-size: .78rem; background: var(--border); color: var(--muted);
+    }
+    .tab-btn.active { background: linear-gradient(120deg, var(--primary), var(--primary-2)); color: #fff; box-shadow: 0 8px 18px -8px rgba(79, 70, 229, .8); }
+    .tab-btn.active .tab-num { background: rgba(255, 255, 255, .25); color: #fff; }
     .tab-panel { display: none; }
-    .tab-panel.active { display: block; }
-    .card { background: var(--card); border-radius: 12px; padding: 20px; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06); margin-bottom: 20px; border: 1px solid #e2e8f0; }
-    .card h2 { margin-top: 0; font-size: 1.15rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 16px; }
+    .tab-panel.active { display: block; animation: fadeUp .28s ease both; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+    /* ---------- Cartões ---------- */
+    .card {
+      background: var(--card); border-radius: var(--radius); padding: 22px;
+      box-shadow: var(--shadow); margin-bottom: 18px; border: 1px solid var(--border);
+    }
+    .card h2 {
+      margin: 0 0 16px; font-size: 1.08rem; letter-spacing: -.01em;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .card h2::before {
+      content: ""; width: 5px; height: 20px; border-radius: 4px;
+      background: linear-gradient(var(--primary), var(--accent));
+    }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
-    label { display: block; font-size: 0.88rem; font-weight: 600; margin-bottom: 5px; }
-    input[type="text"], input[type="number"], input[type="date"], select, input[type="file"] { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.94rem; background: #fff; }
-    .subjects-box { margin-top: 16px; padding: 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; }
+    label { display: block; font-size: .82rem; font-weight: 700; margin-bottom: 6px; color: var(--muted); letter-spacing: .01em; }
+    input[type="text"], input[type="number"], input[type="date"], select, input[type="file"] {
+      width: 100%; padding: 11px 13px; border: 1px solid var(--border-strong); color: var(--text);
+      border-radius: 12px; font: inherit; font-size: .94rem; background: var(--input-bg);
+      transition: border-color .15s, box-shadow .15s;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(79, 70, 229, .16); }
+    .subjects-box { margin-top: 16px; padding: 16px; background: var(--card-2); border: 1px dashed var(--border-strong); border-radius: 14px; }
     .subject-row { display: grid; grid-template-columns: 1fr 120px auto; gap: 10px; align-items: center; margin-bottom: 10px; }
-    .subject-summary { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; font-size: 0.9rem; margin-top: 8px; padding-top: 10px; border-top: 1px dashed #cbd5e1; }
+    .subject-summary {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      font-size: .9rem; margin-top: 8px; padding-top: 12px; border-top: 1px dashed var(--border-strong);
+    }
     .badge-ok { color: var(--success); font-weight: 700; }
     .badge-warn { color: var(--warn); font-weight: 700; }
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 15px; border: none; border-radius: 8px; font-size: 0.92rem; font-weight: 600; cursor: pointer; }
-    .btn-primary { background: var(--primary); color: #fff; width: 100%; font-size: 1.05rem; padding: 14px; }
-    .btn-primary:hover { background: var(--primary-hover); }
-    .btn-primary:disabled { background: #94a3b8; cursor: not-allowed; }
-    .btn-secondary { background: #e2e8f0; color: #0f172a; }
-    .btn-success { background: var(--success); color: #fff; }
-    .btn-danger { background: #fee2e2; color: var(--danger); padding: 10px 12px; }
-    .row-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
-    .status { margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: 0.9rem; display: none; }
-    .status.ok { display: block; background: #dcfce7; color: var(--success); border: 1px solid #86efac; }
-    .status.err { display: block; background: #fee2e2; color: var(--danger); border: 1px solid #fca5a5; }
-    .table-wrap { max-height: 300px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 14px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
-    th { background: #f8fafc; position: sticky; top: 0; }
-    .hint { font-size: 0.85rem; color: var(--muted); margin-top: 6px; }
+
+    /* ---------- Botões ---------- */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 16px; border: none; border-radius: 12px; font: inherit; font-size: .9rem;
+      font-weight: 700; cursor: pointer; transition: transform .1s, box-shadow .2s, background .2s, filter .2s;
+    }
+    .btn svg { width: 18px; height: 18px; flex: 0 0 auto; }
+    .btn:active:not(:disabled) { transform: scale(.97); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(120deg, var(--primary), var(--primary-2)); color: #fff;
+      width: 100%; font-size: 1.02rem; padding: 14px; box-shadow: 0 12px 22px -12px rgba(79, 70, 229, .9);
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-primary:disabled { background: #94a3b8; box-shadow: none; }
+    .btn-secondary { background: var(--card-2); color: var(--text); border: 1px solid var(--border-strong); }
+    .btn-secondary:hover:not(:disabled) { background: var(--border); }
+    .btn-success { background: var(--success-solid); color: #fff; box-shadow: 0 10px 18px -12px rgba(22, 163, 74, .9); }
+    .btn-success:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-danger { background: var(--danger-bg); color: var(--danger); padding: 10px 14px; }
+    .btn-danger:hover:not(:disabled) { filter: brightness(.96); }
+    .row-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+    .status { margin-top: 14px; padding: 11px 14px; border-radius: 12px; font-size: .9rem; display: none; }
+    .status.ok { display: block; background: var(--success-bg); color: var(--success); border: 1px solid var(--success-bd); }
+    .status.err { display: block; background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-bd); }
+
+    /* ---------- Tabelas ---------- */
+    .table-wrap { max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: 14px; margin-top: 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: var(--card-2); position: sticky; top: 0; font-size: .76rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    tbody tr:hover { background: var(--card-2); }
+    tbody tr:last-child td { border-bottom: none; }
+    .hint { font-size: .85rem; color: var(--muted); margin: 6px 0 0; }
     #qr-hidden { position: absolute; left: -9999px; top: -9999px; }
 
-    .stage-banner {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-      padding: 12px 14px; border-radius: 10px; margin-bottom: 14px;
-      background: #eff6ff; border: 1px solid #93c5fd;
-    }
-    .stage-banner.ready { background: #f0fdf4; border-color: #86efac; }
-    .stage-pill { font-size: 0.78rem; font-weight: 800; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; background: var(--primary); color: #fff; }
-    .stage-banner.ready .stage-pill { background: var(--success); }
-
+    /* ---------- Passo 2 ---------- */
+    .key-section { border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 14px; background: var(--card-2); }
+    .key-section-title { font-weight: 800; margin-bottom: 10px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
     .key-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
-    .key-item { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .key-q { font-weight: 700; font-size: 0.88rem; min-width: 34px; }
+    .key-item { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .key-q { font-weight: 800; font-size: .88rem; min-width: 34px; }
     .opt-group { display: flex; gap: 4px; flex-wrap: wrap; }
-    .opt-btn { width: 28px; height: 28px; border-radius: 6px; border: 1px solid #94a3b8; background: #fff; font-weight: 700; font-size: 0.8rem; cursor: pointer; }
-    .opt-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .opt-btn { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--card); color: var(--text); font-weight: 800; font-size: .8rem; cursor: pointer; transition: all .12s; }
+    .opt-btn:hover { border-color: var(--primary); }
+    .opt-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); transform: scale(1.08); }
     .opt-btn.void.active { background: var(--warn); border-color: var(--warn); }
-    .saved-keys { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-    .chip { padding: 6px 10px; border-radius: 999px; background: #e2e8f0; font-size: 0.82rem; cursor: pointer; border: none; }
+    .saved-keys { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+    .chip { padding: 6px 12px; border-radius: 999px; background: var(--card-2); color: var(--text); font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; border: 1px solid var(--border-strong); }
+    .chip:hover { border-color: var(--primary); color: var(--primary); }
 
-    .camera-wrap { position: relative; width: 100%; max-width: 480px; margin: 0 auto; aspect-ratio: 3 / 4; background: #0f172a; border-radius: 12px; overflow: hidden; border: 2px solid #cbd5e1; }
-    #cameraVideo { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .guide-overlay { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; }
-    .qr-box { width: 180px; height: 180px; margin: auto; border: 3px solid #38bdf8; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.45); }
-    .anchor-marks { position: absolute; inset: 7%; pointer-events: none; display: none; }
-    .anchor-marks.active { display: block; }
-    .anchor-corner { position: absolute; width: 38px; height: 38px; border: 4px solid rgba(255, 255, 255, 0.82); transition: border-color 0.12s, transform 0.12s; }
-    .anchor-corner.locked { border-color: #22c55e; transform: scale(1.06); box-shadow: 0 0 12px rgba(34, 197, 94, 0.7); }
-    .ac-tl { top: 0; left: 0; border-right: 0; border-bottom: 0; border-top-left-radius: 6px; }
-    .ac-tr { top: 0; right: 0; border-left: 0; border-bottom: 0; border-top-right-radius: 6px; }
-    .ac-bl { bottom: 0; left: 0; border-right: 0; border-top: 0; border-bottom-left-radius: 6px; }
-    .ac-br { bottom: 0; right: 0; border-left: 0; border-top: 0; border-bottom-right-radius: 6px; }
-    .guide-label { text-align: center; color: #fff; font-size: 0.84rem; font-weight: 600; background: rgba(15, 23, 42, 0.84); padding: 7px 12px; border-radius: 8px; }
-    .inline-check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; font-weight: 600; cursor: pointer; margin: 0; }
-    .inline-check input { width: auto; }
-
-    .save-bar {
-      display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-      padding: 12px 14px; border-radius: 10px; margin-top: 12px;
-      background: #fefce8; border: 1px solid #eab308;
+    /* ---------- Passo 3: scanner ---------- */
+    .cv-chip {
+      display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 6px 12px; border-radius: 999px;
+      background: var(--card-2); border: 1px solid var(--border); font-size: .8rem; color: var(--muted); font-weight: 600;
     }
-    .save-bar.show { display: flex; }
+    .cv-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; animation: pulse 1.2s infinite; }
+    .cv-chip.ready::before { background: #22c55e; animation: none; }
 
-    .canvas-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 14px; }
-    #capturedCanvas, #warpedCanvas { width: 100%; display: none; border-radius: 10px; border: 2px solid #cbd5e1; }
-    #warpedCanvas { border-color: #16a34a; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 14px; }
-    .kpi { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; text-align: center; }
-    .kpi strong { display: block; font-size: 1.35rem; color: var(--primary); }
-    .kpi span { font-size: 0.8rem; color: var(--muted); }
-    .tag-ok { color: var(--success); font-weight: 700; }
-    .tag-err { color: var(--danger); font-weight: 700; }
-    .tag-warn { color: var(--warn); font-weight: 700; }
-    .cycle-btn { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border); background: #fff; font-weight: 700; cursor: pointer; font-size: 0.85rem; }
+    .scanner {
+      --st: #94a3b8; --ar: .75;
+      position: relative; margin: 0 auto; aspect-ratio: 3 / 4; isolation: isolate; overflow: hidden;
+      width: min(100%, 560px, calc(80vh * var(--ar)));
+      width: min(100%, 560px, calc(80dvh * var(--ar)));
+      background: #05070f; border-radius: 24px;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, .06), 0 22px 44px -18px rgba(15, 23, 42, .7);
+    }
+    .scanner.landscape { width: min(100%, 780px, calc(80dvh * var(--ar))); }
+    .scanner[data-state="search"] { --st: #fbbf24; }
+    .scanner[data-state="partial"] { --st: #f59e0b; }
+    .scanner[data-state="rotated"] { --st: #fb923c; }
+    .scanner[data-state="found"] { --st: #34d399; }
+    .scanner[data-state="off"] { --st: #64748b; }
+    #cameraVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+    #liveOverlayCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .scan-mask { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 52%, rgba(2, 6, 23, .6) 100%); }
+    .scan-frame {
+      position: absolute; inset: 7% 5%; pointer-events: none; border-radius: 16px;
+      border: 1.5px dashed rgba(255, 255, 255, .2); transition: border-color .25s;
+    }
+    .scanner[data-state="found"] .scan-frame { border-color: rgba(52, 211, 153, .55); border-style: solid; }
+    .scan-frame .c { position: absolute; width: 34px; height: 34px; border: 0 solid var(--st); transition: border-color .25s; }
+    .scan-frame .tl { top: -2px; left: -2px; border-top-width: 4px; border-left-width: 4px; border-top-left-radius: 14px; }
+    .scan-frame .tr { top: -2px; right: -2px; border-top-width: 4px; border-right-width: 4px; border-top-right-radius: 14px; }
+    .scan-frame .bl { bottom: -2px; left: -2px; border-bottom-width: 4px; border-left-width: 4px; border-bottom-left-radius: 14px; }
+    .scan-frame .br { bottom: -2px; right: -2px; border-bottom-width: 4px; border-right-width: 4px; border-bottom-right-radius: 14px; }
+    .scan-line {
+      position: absolute; left: 3%; right: 3%; top: 3%; height: 2px; opacity: 0;
+      background: linear-gradient(90deg, transparent, var(--st), transparent); box-shadow: 0 0 16px var(--st);
+    }
+    .scanner[data-state="search"] .scan-line, .scanner[data-state="partial"] .scan-line { opacity: .9; animation: scanMove 2.6s ease-in-out infinite; }
+    @keyframes scanMove { 0%, 100% { top: 3%; } 50% { top: 97%; } }
+    .scan-top { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; }
+    .scan-pill, .scan-count {
+      display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px; border-radius: 999px;
+      background: rgba(8, 12, 28, .62); color: #fff; font-size: .78rem; font-weight: 700;
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, .12);
+    }
+    .scan-pill .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--st); box-shadow: 0 0 10px var(--st); animation: pulse 1.2s infinite; }
+    .scan-count[hidden] { display: none; }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.8); } }
+    .scan-bottom { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+    .lock-track { height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .18); overflow: hidden; }
+    .lock-bar { height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, #22d3ee, #34d399); transition: width .15s linear; }
+    #guideLabel {
+      margin: 0; text-align: center; color: #fff; font-size: .82rem; font-weight: 600; padding: 8px 12px; border-radius: 12px;
+      background: rgba(8, 12, 28, .66); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    }
+    .scan-idle {
+      position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px; padding: 28px; text-align: center; color: #cbd5e1; font-size: .92rem;
+      background: radial-gradient(circle at 30% 20%, #2a1f6b, transparent 60%), linear-gradient(160deg, #0b1226, #151043);
+    }
+    .scan-idle svg { width: 64px; height: 64px; opacity: .9; }
+    .scan-idle strong { color: #fff; font-size: 1.05rem; }
+    .scanner:not([data-state="off"]) .scan-idle { display: none; }
+    .scanner[data-state="off"] .scan-frame, .scanner[data-state="off"] .scan-bottom, .scanner[data-state="off"] .scan-top, .scanner[data-state="off"] .scan-mask { display: none; }
+    .scanner.flash::after { content: ""; position: absolute; inset: 0; z-index: 5; background: #fff; pointer-events: none; animation: flash .4s ease-out forwards; }
+    @keyframes flash { from { opacity: .85; } to { opacity: 0; } }
+
+    .cam-controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; margin-top: 18px; }
+    .switch { display: inline-flex; align-items: center; gap: 9px; margin: 0; cursor: pointer; font-size: .88rem; font-weight: 700; color: var(--text); user-select: none; }
+    .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .switch .slider { position: relative; width: 40px; height: 23px; border-radius: 99px; background: var(--border-strong); transition: background .2s; flex: 0 0 auto; }
+    .switch .slider::after { content: ""; position: absolute; top: 3px; left: 3px; width: 17px; height: 17px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+    .switch input:checked + .slider { background: var(--primary); }
+    .switch input:checked + .slider::after { transform: translateX(17px); }
+    .switch input:focus-visible + .slider { box-shadow: 0 0 0 4px rgba(79, 70, 229, .25); }
+
+    .canvas-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 16px; }
+    #capturedCanvas, #warpedCanvas { width: 100%; display: none; border-radius: 14px; border: 2px solid var(--border-strong); }
+    #warpedCanvas { border-color: var(--success-solid); }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-top: 14px; }
+    .kpi { background: var(--card-2); border: 1px solid var(--border); border-radius: 16px; padding: 14px; text-align: center; }
+    .kpi strong { display: block; font-size: 1.6rem; letter-spacing: -.02em; background: linear-gradient(120deg, var(--primary), var(--primary-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .kpi span { font-size: .78rem; color: var(--muted); font-weight: 600; }
+    .tag-ok { color: var(--success); font-weight: 800; }
+    .tag-err { color: var(--danger); font-weight: 800; }
+    .tag-warn { color: var(--warn); font-weight: 800; }
+    .cycle-btn { padding: 4px 12px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--card); color: var(--text); font-weight: 800; cursor: pointer; font-size: .85rem; }
+    .cycle-btn:hover { background: var(--card-2); border-color: var(--primary); }
+
+    @media (max-width: 560px) {
+      body { padding: 12px 10px 40px; }
+      .hero { padding: 16px; gap: 12px; border-radius: 20px; }
+      .hero-icon { width: 48px; height: 48px; border-radius: 14px; }
+      .hero h1 { font-size: 1.25rem; }
+      .hero p { font-size: .84rem; }
+      .tab-btn { min-width: 0; padding: 10px 8px; font-size: .8rem; gap: 6px; }
+      .card { padding: 16px; }
+      .subject-row { grid-template-columns: 1fr 90px; }
+      .subject-row .btn { grid-column: 1 / -1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
   </style>
 </head>
 <body>
   <div class="container">
-    <header>
-      <h1>Leitor de Cartão-Resposta (OMR)</h1>
-      <p>Etapa 1: QR Code do Aluno → Etapa 2: Alinhar 4 Âncoras → WarpPerspective → Confirmar e Salvar</p>
+    <header class="hero">
+      <div class="hero-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="3" width="16" height="18" rx="2.5"/>
+          <rect x="6.3" y="5.3" width="2" height="2" fill="#fff" stroke="none"/><rect x="15.7" y="5.3" width="2" height="2" fill="#fff" stroke="none"/>
+          <circle cx="9" cy="11" r="1.3"/><circle cx="13" cy="11" r="1.3" fill="#fff"/><circle cx="17" cy="11" r="1.3" stroke="none"/>
+          <circle cx="9" cy="15" r="1.3" fill="#fff"/><circle cx="13" cy="15" r="1.3"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Leitor de Cartão-Resposta <span class="grad">OMR</span></h1>
+        <p>Gere os cartões, cadastre o gabarito e corrija com a câmera: detecção por âncoras, leitura de QR Code e bip de confirmação.</p>
+        <div class="hero-chips"><span>Âncoras + grelha</span><span>QR Code</span><span>Auto-registro</span><span>PWA</span></div>
+      </div>
     </header>
 
     <div class="tabs">
-      <button type="button" class="tab-btn active" data-tab="step1">1. Gerador (PDF)</button>
-      <button type="button" class="tab-btn" data-tab="step2">2. Gabarito Oficial</button>
-      <button type="button" class="tab-btn" data-tab="step3">3. Câmera &amp; Correção</button>
+      <button type="button" class="tab-btn active" data-tab="step1"><span class="tab-num">1</span><span>Gerador (PDF)</span></button>
+      <button type="button" class="tab-btn" data-tab="step2"><span class="tab-num">2</span><span>Gabarito</span></button>
+      <button type="button" class="tab-btn" data-tab="step3"><span class="tab-num">3</span><span>Câmera &amp; Resultados</span></button>
     </div>
 
     <!-- ==================== PASSO 1 ==================== -->
     <div id="panel-step1" class="tab-panel active">
       <div class="card">
-        <h2>1. Configurações da Avaliação</h2>
+        <h2>1. Configurações da Avaliação e Layout do Cartão</h2>
         <div class="grid">
           <div><label for="schoolName">Instituição / Escola</label><input type="text" id="schoolName" value="Escola Modelo" /></div>
           <div><label for="examTitle">Título da Prova</label><input type="text" id="examTitle" value="Avaliação Multidisciplinar" /></div>
@@ -137,27 +348,51 @@
           <div><label for="numQuestions">Total de Questões (5 a 80)</label><input type="number" id="numQuestions" min="5" max="80" value="30" /></div>
           <div>
             <label for="numAlternatives">Alternativas por Questão</label>
-            <select id="numAlternatives"><option value="4">4 alternativas (A a D)</option><option value="5" selected>5 alternativas (A a E)</option></select>
+            <select id="numAlternatives">
+              <option value="4">4 alternativas (A a D)</option>
+              <option value="5" selected>5 alternativas (A a E)</option>
+            </select>
           </div>
           <div>
             <label for="splitBySubject">Separar por Disciplina?</label>
-            <select id="splitBySubject"><option value="no">Não (prova única)</option><option value="yes" selected>Sim (blocos por disciplina)</option></select>
+            <select id="splitBySubject">
+              <option value="no">Não (prova única)</option>
+              <option value="yes" selected>Sim (blocos por disciplina)</option>
+            </select>
           </div>
           <div>
             <label for="layoutCols">Colunas no Cartão</label>
-            <select id="layoutCols"><option value="auto" selected>Automático</option><option value="1">1 coluna</option><option value="2">2 colunas</option><option value="3">3 colunas</option><option value="4">4 colunas</option></select>
+            <select id="layoutCols">
+              <option value="auto" selected>Automático</option>
+              <option value="1">1 coluna</option>
+              <option value="2">2 colunas</option>
+              <option value="3">3 colunas</option>
+              <option value="4">4 colunas</option>
+            </select>
           </div>
           <div>
             <label for="rowStyle">Sombreamento das Linhas</label>
-            <select id="rowStyle"><option value="zebra" selected>Zebra</option><option value="line">Linha guia</option><option value="clean">Sem sombreamento</option></select>
+            <select id="rowStyle">
+              <option value="zebra" selected>Zebra (linhas alternadas sombreadas)</option>
+              <option value="line">Linha guia inferior sutil</option>
+              <option value="clean">Sem sombreamento</option>
+            </select>
           </div>
           <div>
             <label for="bubbleScale">Tamanho das Bolinhas</label>
-            <select id="bubbleScale"><option value="0.85">Compacto</option><option value="1" selected>Padrão</option><option value="1.15">Maior</option></select>
+            <select id="bubbleScale">
+              <option value="0.85">Compacto</option>
+              <option value="1" selected>Padrão</option>
+              <option value="1.15">Maior</option>
+            </select>
           </div>
           <div>
             <label for="rowSpacing">Espaçamento Vertical</label>
-            <select id="rowSpacing"><option value="0.88">Mais compacto</option><option value="1" selected>Padrão</option><option value="1.15">Mais espaçado</option></select>
+            <select id="rowSpacing">
+              <option value="0.88">Mais compacto</option>
+              <option value="1" selected>Padrão</option>
+              <option value="1.15">Mais espaçado</option>
+            </select>
           </div>
         </div>
 
@@ -176,19 +411,23 @@
 
       <div class="card">
         <h2>2. Importar Alunos (Excel ou CSV)</h2>
+        <p class="hint">Colunas esperadas: <strong>Numero</strong> (chamada) e <strong>Nome</strong>.</p>
         <input type="file" id="excelInput" accept=".xlsx,.xls,.csv" />
         <div class="row-actions">
-          <button type="button" class="btn btn-secondary" id="btnDownloadTemplate">Baixar Modelo (.xlsx)</button>
-          <button type="button" class="btn btn-secondary" id="btnLoadSample">Carregar Exemplo (3 alunos)</button>
+          <button type="button" class="btn btn-secondary" id="btnDownloadTemplate">Baixar Planilha Modelo (.xlsx)</button>
+          <button type="button" class="btn btn-secondary" id="btnLoadSample">Carregar Exemplo Rápido (3 alunos)</button>
         </div>
         <div id="importStatus" class="status"></div>
-        <div class="table-wrap" id="studentsTableWrap" style="display:none;">
-          <table><thead><tr><th style="width:110px;">Nº</th><th>Nome</th></tr></thead><tbody id="studentsTbody"></tbody></table>
+        <div class="table-wrap" id="studentsTableWrap" style="display: none;">
+          <table>
+            <thead><tr><th style="width:110px;">Nº Chamada</th><th>Nome do Aluno</th></tr></thead>
+            <tbody id="studentsTbody"></tbody>
+          </table>
         </div>
       </div>
 
       <div class="card">
-        <h2>3. Gerar Cartões em PDF (com 4 Âncoras)</h2>
+        <h2>3. Gerar Cartões em PDF (1 aluno por folha A4)</h2>
         <button type="button" class="btn btn-primary" id="btnGeneratePdf" disabled>Gerar PDF com Cartões-Resposta</button>
         <div id="pdfStatus" class="status"></div>
       </div>
@@ -197,17 +436,25 @@
     <!-- ==================== PASSO 2 ==================== -->
     <div id="panel-step2" class="tab-panel">
       <div class="card">
-        <h2>Gabarito Oficial</h2>
+        <h2>Configuração do Gabarito</h2>
         <div class="grid">
           <div><label for="keyExamId">Código da Prova</label><input type="text" id="keyExamId" value="PRV-001" /></div>
-          <div><label for="keyNumQuestions">Questões</label><input type="number" id="keyNumQuestions" min="5" max="80" value="30" /></div>
-          <div><label for="keyNumAlternatives">Alternativas</label><select id="keyNumAlternatives"><option value="4">A a D</option><option value="5" selected>A a E</option></select></div>
+          <div><label for="keyNumQuestions">Quantidade de Questões</label><input type="number" id="keyNumQuestions" min="5" max="80" value="30" /></div>
+          <div>
+            <label for="keyNumAlternatives">Alternativas</label>
+            <select id="keyNumAlternatives">
+              <option value="4">A a D</option>
+              <option value="5" selected>A a E</option>
+            </select>
+          </div>
         </div>
         <div class="row-actions">
-          <button type="button" class="btn btn-secondary" id="btnSyncFromStep1">Puxar do Passo 1</button>
-          <button type="button" class="btn btn-secondary" id="btnClearKey">Limpar</button>
+          <button type="button" class="btn btn-secondary" id="btnSyncFromStep1">Puxar Dados do Passo 1</button>
+          <button type="button" class="btn btn-secondary" id="btnClearKey">Limpar Gabarito</button>
           <button type="button" class="btn btn-secondary" id="btnExportKey">Exportar JSON</button>
-          <label class="btn btn-secondary" style="margin:0; cursor:pointer;">Importar JSON <input type="file" id="importKeyInput" accept=".json" style="display:none;" /></label>
+          <label class="btn btn-secondary" style="margin:0; cursor:pointer;">
+            Importar JSON <input type="file" id="importKeyInput" accept=".json" style="display:none;" />
+          </label>
         </div>
         <div class="saved-keys" id="savedKeysChips"></div>
       </div>
@@ -215,77 +462,75 @@
       <div class="card">
         <h2>Respostas Oficiais (clique na letra ou em * para anulada)</h2>
         <div id="answerKeyContainer"></div>
-        <div class="row-actions"><button type="button" class="btn btn-success" id="btnSaveKey">Guardar Gabarito Oficial</button></div>
+        <div class="row-actions">
+          <button type="button" class="btn btn-success" id="btnSaveKey">Guardar Gabarito no Navegador</button>
+        </div>
         <div id="keyStatus" class="status"></div>
       </div>
     </div>
 
-    <!-- ==================== PASSO 3 ==================== -->
+    <!-- ==================== PASSO 3, 4 & 5 ==================== -->
     <div id="panel-step3" class="tab-panel">
       <div class="card">
-        <h2>Correção por Âncoras (QR Code → Marca d'Água → Warp → Salvar)</h2>
-        <p class="hint" id="cvStatusText">Carregando OpenCV.js...</p>
+        <h2>3. Câmera e Autodetecção de Âncoras</h2>
+        <p class="cv-chip" id="cvStatusText">Carregando OpenCV.js...</p>
 
-        <div id="stageBanner" class="stage-banner">
-          <div>
-            <span class="stage-pill" id="stagePill">Etapa 1 de 2</span>
-            <strong id="stageTitle" style="margin-left:8px;">Escaneie o QR Code do aluno</strong>
-            <div class="hint" id="stageSubtitle" style="margin:4px 0 0;">Aponte a câmera para o QR Code no topo do cartão.</div>
-          </div>
-          <button type="button" class="btn btn-secondary" id="btnResetStudent">Trocar Aluno / Ler QR</button>
-        </div>
-
-        <div class="camera-wrap">
+        <div class="scanner" id="scanner" data-state="off">
           <video id="cameraVideo" autoplay playsinline muted></video>
-          <div class="guide-overlay">
-            <div id="guideQrBox" class="qr-box"></div>
-            <div id="anchorMarks" class="anchor-marks">
-              <div id="ac-tl" class="anchor-corner ac-tl"></div>
-              <div id="ac-tr" class="anchor-corner ac-tr"></div>
-              <div id="ac-bl" class="anchor-corner ac-bl"></div>
-              <div id="ac-br" class="anchor-corner ac-br"></div>
-            </div>
-            <div class="guide-label" id="guideLabel">Etapa 1: Enquadre o QR Code do aluno</div>
+          <canvas id="liveOverlayCanvas"></canvas>
+          <div class="scan-mask"></div>
+          <div class="scan-frame">
+            <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
+            <span class="scan-line"></span>
+          </div>
+          <div class="scan-top">
+            <span class="scan-pill"><b class="dot"></b><span id="scanPillText">Câmera desligada</span></span>
+            <span class="scan-count" id="anchorCount" hidden>0 âncoras</span>
+          </div>
+          <div class="scan-bottom">
+            <div class="lock-track"><div class="lock-bar" id="lockBar"></div></div>
+            <p id="guideLabel">Enquadre a folha inteira</p>
+          </div>
+          <div class="scan-idle" id="scanIdle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.6"/></svg>
+            <strong>Câmera desligada</strong>
+            <span>Toque em “Abrir Câmera” e mostre o cartão com os 4 cantos visíveis. A leitura é automática quando as âncoras ficam estáveis.</span>
           </div>
         </div>
 
-        <div class="row-actions" style="justify-content:center; margin-top:16px;">
+        <div class="cam-controls">
           <button type="button" class="btn btn-success" id="btnStartCam">Abrir Câmera</button>
-          <button type="button" class="btn btn-primary" id="btnCapture" style="width:auto; padding:10px 18px; font-size:0.95rem;" disabled>Capturar Manualmente</button>
+          <button type="button" class="btn btn-primary" id="btnCapture" style="width:auto;" disabled>Capturar e Ler</button>
           <button type="button" class="btn btn-secondary" id="btnTorch" style="display:none;">Lanterna</button>
           <button type="button" class="btn btn-danger" id="btnStopCam" disabled>Fechar Câmera</button>
-          <label class="inline-check"><input type="checkbox" id="chkAutoAnchor" checked /> Auto-captura nas âncoras</label>
-          <label class="inline-check"><input type="checkbox" id="chkBeepSound" checked /> Som</label>
+        </div>
+        <div class="cam-controls" style="margin-top:12px;">
+          <label class="switch"><input type="checkbox" id="chkAutoCapture" checked /><span class="slider"></span><span>Auto-registro</span></label>
+          <label class="switch"><input type="checkbox" id="chkBeepSound" checked /><span class="slider"></span><span>Som (bip)</span></label>
         </div>
 
         <div class="row-actions" style="justify-content:center;">
           <label class="btn btn-secondary" style="margin:0; cursor:pointer;">
-            Enviar Foto (Galeria/PC)
+            Carregar Foto da Galeria / PC
             <input type="file" id="uploadPhotoInput" accept="image/*" style="display:none;" />
           </label>
-          <button type="button" class="btn btn-secondary" id="btnRotatePhoto" disabled>Girar 90°</button>
-          <button type="button" class="btn btn-secondary" id="btnRunOmr" disabled>Reprocessar Warp</button>
-        </div>
-
-        <div id="saveConfirmBar" class="save-bar">
-          <div>
-            <strong>Conferência concluída — Deseja salvar na turma?</strong>
-            <div class="hint" id="pendingSummary" style="margin:2px 0 0;">-</div>
-          </div>
-          <div class="row-actions" style="margin:0;">
-            <button type="button" class="btn btn-success" id="btnConfirmSave">Salvar Resultado</button>
-            <button type="button" class="btn btn-secondary" id="btnDiscardSave">Descartar / Ler Novamente</button>
-          </div>
+          <button type="button" class="btn btn-secondary" id="btnRotatePhoto" disabled>Girar Foto 90°</button>
+          <button type="button" class="btn btn-secondary" id="btnRunOmr" disabled>Reprocessar Leitura OMR</button>
         </div>
 
         <div class="grid" style="margin-top:14px;">
-          <div><label for="omrExamSelect">Gabarito Oficial</label><select id="omrExamSelect"></select></div>
-          <div><label for="omrThreshold">Sensibilidade (% escuro)</label><input type="number" id="omrThreshold" min="15" max="85" value="40" /></div>
-          <div><label for="gridOffsetX">Ajuste Horizontal Grade (%)</label><input type="number" id="gridOffsetX" min="-15" max="15" value="0" /></div>
-          <div><label for="gridOffsetY">Ajuste Vertical Grade (%)</label><input type="number" id="gridOffsetY" min="-15" max="15" value="0" /></div>
+          <div>
+            <label for="omrExamSelect">Gabarito para Conferência</label>
+            <select id="omrExamSelect"></select>
+          </div>
+          <div>
+            <label for="omrThreshold">Sensibilidade de Marcação (% escuro)</label>
+            <input type="number" id="omrThreshold" min="15" max="85" value="42" />
+          </div>
         </div>
 
         <div id="camStatus" class="status"></div>
+
         <div class="canvas-pair">
           <canvas id="capturedCanvas"></canvas>
           <canvas id="warpedCanvas"></canvas>
@@ -293,7 +538,8 @@
       </div>
 
       <div class="card" id="omrResultCard" style="display:none;">
-        <h2>Resultado Individual (Prévia — aguarda salvar)</h2>
+        <h2>4. Resultado Individual &amp; Validação Manual</h2>
+        <p class="hint">Dica: clique no botão <strong>Lida</strong> de qualquer questão para corrigir manualmente antes de fechar a turma.</p>
         <div id="omrMetaInfo" class="hint"></div>
         <div class="kpi-grid">
           <div class="kpi"><strong id="kpiScore">-</strong><span>Nota (0–10)</span></div>
@@ -302,488 +548,1132 @@
           <div class="kpi"><strong id="kpiBlank">-</strong><span>Branco / Dupla</span></div>
         </div>
         <div class="table-wrap">
-          <table><thead><tr><th>Questão</th><th>Lida (clique)</th><th>Gabarito Oficial</th><th>Status</th></tr></thead><tbody id="omrDetailsTbody"></tbody></table>
+          <table>
+            <thead>
+              <tr><th>Questão</th><th>Lida (clique)</th><th>Gabarito</th><th>Status</th></tr>
+            </thead>
+            <tbody id="omrDetailsTbody"></tbody>
+          </table>
         </div>
       </div>
 
-      <div class="card">
-        <h2>Resultados Salvos da Turma</h2>
+      <div class="card" id="classResultsCard">
+        <h2>5. Resultados da Turma &amp; Exportação</h2>
         <div class="row-actions">
-          <button type="button" class="btn btn-success" id="btnExportClassXlsx">Exportar (.xlsx)</button>
+          <button type="button" class="btn btn-success" id="btnExportClassXlsx">Exportar Turma (.xlsx)</button>
           <button type="button" class="btn btn-secondary" id="btnExportClassCsv">Exportar CSV</button>
-          <button type="button" class="btn btn-danger" id="btnClearClassResults">Limpar</button>
+          <button type="button" class="btn btn-danger" id="btnClearClassResults">Limpar Resultados</button>
         </div>
         <div class="table-wrap">
-          <table><thead><tr><th>Nº</th><th>Aluno</th><th>Prova</th><th>Nota</th><th>Acertos</th><th>Disciplinas</th><th>Hora</th><th>Ação</th></tr></thead><tbody id="classResultsTbody"></tbody></table>
+          <table>
+            <thead>
+              <tr>
+                <th>Nº</th>
+                <th>Aluno</th>
+                <th>Prova</th>
+                <th>Nota</th>
+                <th>Acertos</th>
+                <th>Disciplinas</th>
+                <th>Hora</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody id="classResultsTbody"></tbody>
+          </table>
         </div>
       </div>
     </div>
   </div>
+
   <div id="qr-hidden"></div>
 
   <script>
     const { jsPDF } = window.jspdf;
-    const STORAGE_KEYS = "omr_answer_keys_v1", STORAGE_LAST_EXAM = "omr_last_exam_v1", STORAGE_RESULTS = "omr_class_results_v1";
-    let opencvReady = false;
-    function onOpenCvReady() { opencvReady = true; document.getElementById("cvStatusText").textContent = "OpenCV.js pronto! WarpPerspective por 4 âncoras ativo."; }
+    const STORAGE_KEYS = "omr_answer_keys_v1";
+    const STORAGE_LAST_EXAM = "omr_last_exam_v1";
+    const STORAGE_RESULTS = "omr_class_results_v1";
 
+    let opencvReady = false;
+    function onOpenCvReady() {
+      opencvReady = true;
+      const el = document.getElementById("cvStatusText");
+      if (el) { el.textContent = "OpenCV.js pronto • detecção de âncoras + grelha ativas"; el.classList.add("ready"); }
+    }
+
+    // Bip sonoro nativo via Web Audio API
     let audioCtx = null;
     function playBeep(type = "ok") {
       if (!document.getElementById("chkBeepSound")?.checked) return;
       try {
         if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
         const now = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-        osc.type = type === "ok" ? "sine" : "triangle";
-        osc.frequency.setValueAtTime(type === "ok" ? 1240 : 340, now);
-        gain.gain.setValueAtTime(0.15, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-        osc.connect(gain); gain.connect(audioCtx.destination);
-        osc.start(now); osc.stop(now + 0.15);
+        if (type === "ok") {
+          [980, 1320].forEach((freq, i) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, now + i * 0.085);
+            gain.gain.setValueAtTime(0.14, now + i * 0.085);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.085 + 0.075);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(now + i * 0.085); osc.stop(now + i * 0.085 + 0.08);
+          });
+        } else {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(280, now);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          osc.start(now); osc.stop(now + 0.17);
+        }
       } catch (_) {}
     }
 
     let students = [];
-    let subjects = [{ name: "Química", count: 10 }, { name: "Física", count: 10 }, { name: "Matemática", count: 10 }];
+    let subjects = [
+      { name: "Química", count: 10 },
+      { name: "Física", count: 10 },
+      { name: "Matemática", count: 10 }
+    ];
     let currentKeyAnswers = {};
     let classResults = JSON.parse(localStorage.getItem(STORAGE_RESULTS) || "[]");
-    let lockedStudent = null;
-    let scanStage = "qr";
-    let alignStreak = 0;
-    let captureCooldown = false;
-    let pendingResult = null;
-    let activeReading = { examId: "PRV-001", studentNum: null, qCount: 30, altCount: 5, details: [] };
+
+    let activeReading = {
+      examId: "PRV-001",
+      studentNum: null,
+      qCount: 30,
+      altCount: 5,
+      details: []
+    };
 
     document.getElementById("examDate").valueAsDate = new Date();
 
-    function updateStageUI() {
-      const banner = document.getElementById("stageBanner"), pill = document.getElementById("stagePill"), title = document.getElementById("stageTitle"), sub = document.getElementById("stageSubtitle");
-      const qrBox = document.getElementById("guideQrBox"), marks = document.getElementById("anchorMarks"), gLabel = document.getElementById("guideLabel");
-      if (!lockedStudent || scanStage === "qr") {
-        banner.classList.remove("ready"); pill.textContent = "Etapa 1 de 2"; title.textContent = "Escaneie o QR Code do aluno";
-        sub.textContent = "Aponte a câmera para o QR Code no topo do cartão.";
-        qrBox.style.display = "block"; marks.classList.remove("active"); gLabel.textContent = "Etapa 1: Enquadre o QR Code do aluno";
-      } else {
-        banner.classList.add("ready"); pill.textContent = "Etapa 2 de 2";
-        title.textContent = `Aluno: Nº ${String(lockedStudent.studentNum).padStart(2, "0")} — ${findStudentName(lockedStudent.studentNum)} (${lockedStudent.examId})`;
-        sub.textContent = "Alinhe os 4 cantos escuros do cartão com as marcas d'água verdes para disparar o bip.";
-        qrBox.style.display = "none"; marks.classList.add("active"); gLabel.textContent = "Etapa 2: Alinhe os 4 cantos do cartão às marcas d'água";
+    function stopCamera() {
+      stopLiveAnchorTracking();
+      if (camStream) {
+        camStream.getTracks().forEach((t) => t.stop());
+        camStream = null;
       }
+      cameraVideo.srcObject = null;
+      torchOn = false;
+      btnStartCam.disabled = false;
+      btnStopCam.disabled = true;
+      btnCapture.disabled = true;
+      btnTorch.style.display = "none";
+      btnTorch.textContent = "Lanterna";
+      setScanUi("off", "Câmera desligada", "");
     }
-
-    function setAnchorLockUI(locks) {
-      ["tl", "tr", "bl", "br"].forEach((k, i) => {
-        document.getElementById("ac-" + k)?.classList.toggle("locked", !!locks[i]);
-      });
-    }
-
-    document.getElementById("btnResetStudent").addEventListener("click", () => {
-      lockedStudent = null; scanStage = "qr"; alignStreak = 0; captureCooldown = false;
-      setAnchorLockUI([false, false, false, false]);
-      updateStageUI();
-      if (camStream) startScanLoop();
-    });
 
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (btn.dataset.tab !== "step3") stopCamera();
         document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
         document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-        btn.classList.add("active"); document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+        btn.classList.add("active");
+        document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
         if (btn.dataset.tab === "step2") { renderSavedKeysChips(); renderAnswerKeyEditor(); }
-        if (btn.dataset.tab === "step3") { refreshOmrExamSelect(); renderClassResults(); updateStageUI(); }
+        if (btn.dataset.tab === "step3") { refreshOmrExamSelect(); renderClassResults(); }
       });
     });
 
-    // Passo 1
-    const splitBySubjectEl = document.getElementById("splitBySubject"), subjectsBox = document.getElementById("subjectsBox"), subjectsList = document.getElementById("subjectsList"), subjectSumText = document.getElementById("subjectSumText"), numQuestionsEl = document.getElementById("numQuestions"), btnGeneratePdf = document.getElementById("btnGeneratePdf");
-    function showStatus(el, msg, isError = false) { el.textContent = msg; el.className = "status " + (isError ? "err" : "ok"); }
-    function getSubjectsSum() { return subjects.reduce((acc, s) => acc + (parseInt(s.count, 10) || 0), 0); }
-    function saveExamMetaToStorage() {
-      localStorage.setItem(STORAGE_LAST_EXAM, JSON.stringify({
-        examId: (document.getElementById("examId").value.trim() || "PRV-001").toUpperCase(),
-        qCount: parseInt(numQuestionsEl.value, 10) || 30, altCount: parseInt(document.getElementById("numAlternatives").value, 10) || 5,
-        useSubjects: splitBySubjectEl.value === "yes", colsSetting: document.getElementById("layoutCols").value,
-        rowSpacing: parseFloat(document.getElementById("rowSpacing").value) || 1, subjects
-      }));
+    const excelInput = document.getElementById("excelInput");
+    const importStatus = document.getElementById("importStatus");
+    const pdfStatus = document.getElementById("pdfStatus");
+    const keyStatus = document.getElementById("keyStatus");
+    const studentsTableWrap = document.getElementById("studentsTableWrap");
+    const studentsTbody = document.getElementById("studentsTbody");
+    const btnGeneratePdf = document.getElementById("btnGeneratePdf");
+    const splitBySubjectEl = document.getElementById("splitBySubject");
+    const subjectsBox = document.getElementById("subjectsBox");
+    const subjectsList = document.getElementById("subjectsList");
+    const subjectSumText = document.getElementById("subjectSumText");
+    const numQuestionsEl = document.getElementById("numQuestions");
+
+    function showStatus(el, msg, isError = false) {
+      el.textContent = msg;
+      el.className = "status " + (isError ? "err" : "ok");
     }
+    function getSubjectsSum() { return subjects.reduce((acc, s) => acc + (parseInt(s.count, 10) || 0), 0); }
+
+    function saveExamMetaToStorage() {
+      const meta = {
+        examId: (document.getElementById("examId").value.trim() || "PRV-001").toUpperCase(),
+        qCount: parseInt(numQuestionsEl.value, 10) || 30,
+        altCount: parseInt(document.getElementById("numAlternatives").value, 10) || 5,
+        useSubjects: splitBySubjectEl.value === "yes",
+        colsSetting: document.getElementById("layoutCols").value,
+        rowSpacing: parseFloat(document.getElementById("rowSpacing").value) || 1,
+        subjects
+      };
+      localStorage.setItem(STORAGE_LAST_EXAM, JSON.stringify(meta));
+    }
+
     function renderSubjects() {
       subjectsBox.style.display = splitBySubjectEl.value === "yes" ? "block" : "none";
       subjectsList.innerHTML = "";
       subjects.forEach((subj, idx) => {
-        const row = document.createElement("div"); row.className = "subject-row";
-        const n = document.createElement("input"); n.type = "text"; n.value = subj.name; n.addEventListener("input", (e) => { subjects[idx].name = e.target.value; saveExamMetaToStorage(); });
-        const c = document.createElement("input"); c.type = "number"; c.min = "1"; c.max = "80"; c.value = subj.count; c.addEventListener("input", (e) => { subjects[idx].count = Math.max(1, parseInt(e.target.value, 10) || 1); updateSubjectSummary(); saveExamMetaToStorage(); });
-        const r = document.createElement("button"); r.type = "button"; r.className = "btn btn-danger"; r.textContent = "Remover"; r.disabled = subjects.length <= 1; r.addEventListener("click", () => { subjects.splice(idx, 1); renderSubjects(); saveExamMetaToStorage(); });
-        row.appendChild(n); row.appendChild(c); row.appendChild(r); subjectsList.appendChild(row);
+        const row = document.createElement("div");
+        row.className = "subject-row";
+        const nameInput = document.createElement("input");
+        nameInput.type = "text"; nameInput.value = subj.name;
+        nameInput.addEventListener("input", (e) => { subjects[idx].name = e.target.value; saveExamMetaToStorage(); });
+        const countInput = document.createElement("input");
+        countInput.type = "number"; countInput.min = "1"; countInput.max = "80"; countInput.value = subj.count;
+        countInput.addEventListener("input", (e) => { subjects[idx].count = Math.max(1, parseInt(e.target.value, 10) || 1); updateSubjectSummary(); saveExamMetaToStorage(); });
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button"; removeBtn.className = "btn btn-danger"; removeBtn.textContent = "Remover"; removeBtn.disabled = subjects.length <= 1;
+        removeBtn.addEventListener("click", () => { subjects.splice(idx, 1); renderSubjects(); saveExamMetaToStorage(); });
+        row.appendChild(nameInput); row.appendChild(countInput); row.appendChild(removeBtn);
+        subjectsList.appendChild(row);
       });
-      updateSubjectSummary(); saveExamMetaToStorage();
+      updateSubjectSummary();
+      saveExamMetaToStorage();
     }
+
     function updateSubjectSummary() {
-      const total = parseInt(numQuestionsEl.value, 10) || 0, sum = getSubjectsSum();
-      subjectSumText.innerHTML = sum === total ? `Soma: <span class="badge-ok">${sum}/${total} (OK)</span>` : `Soma: <span class="badge-warn">${sum}/${total}</span>`;
+      const total = parseInt(numQuestionsEl.value, 10) || 0;
+      const sum = getSubjectsSum();
+      subjectSumText.innerHTML = sum === total
+        ? `Soma das disciplinas: <span class="badge-ok">${sum} / ${total} questões (OK)</span>`
+        : `Soma das disciplinas: <span class="badge-warn">${sum} / ${total} questões (diferente do total)</span>`;
     }
-    ["splitBySubject", "layoutCols", "rowSpacing", "numAlternatives"].forEach((id) => document.getElementById(id).addEventListener("change", () => id === "splitBySubject" ? renderSubjects() : saveExamMetaToStorage()));
+
+    ["splitBySubject", "layoutCols", "rowSpacing", "numAlternatives"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", () => { if (id === "splitBySubject") renderSubjects(); else saveExamMetaToStorage(); });
+    });
     numQuestionsEl.addEventListener("input", () => { updateSubjectSummary(); saveExamMetaToStorage(); });
+    document.getElementById("examId").addEventListener("input", saveExamMetaToStorage);
     document.getElementById("btnAddSubject").addEventListener("click", () => { subjects.push({ name: `Disciplina ${subjects.length + 1}`, count: 5 }); renderSubjects(); });
     document.getElementById("btnSyncTotal").addEventListener("click", () => { numQuestionsEl.value = Math.min(80, Math.max(5, getSubjectsSum())); updateSubjectSummary(); saveExamMetaToStorage(); });
 
     function renderStudentsTable() {
-      const tb = document.getElementById("studentsTbody");
-      tb.innerHTML = students.map((s) => `<tr><td><strong>${String(s.numero).padStart(2, "0")}</strong></td><td>${s.nome}</td></tr>`).join("");
-      document.getElementById("studentsTableWrap").style.display = students.length ? "block" : "none";
+      studentsTbody.innerHTML = "";
+      students.forEach((s) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td><strong>${String(s.numero).padStart(2, "0")}</strong></td><td>${s.nome}</td>`;
+        studentsTbody.appendChild(tr);
+      });
+      studentsTableWrap.style.display = students.length > 0 ? "block" : "none";
       btnGeneratePdf.disabled = students.length === 0;
     }
+
     document.getElementById("btnDownloadTemplate").addEventListener("click", () => {
       const ws = XLSX.utils.aoa_to_sheet([["Numero", "Nome"], [1, "Ana Beatriz Silva"], [2, "Bruno Oliveira Santos"], [3, "Carla Mendes Costa"]]);
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Alunos"); XLSX.writeFile(wb, "modelo_alunos.xlsx");
     });
+
     document.getElementById("btnLoadSample").addEventListener("click", () => {
       students = [{ numero: 1, nome: "Ana Beatriz Silva" }, { numero: 2, nome: "Bruno Oliveira Santos" }, { numero: 3, nome: "Carla Mendes Costa" }];
-      renderStudentsTable(); showStatus(document.getElementById("importStatus"), "3 alunos carregados.");
+      renderStudentsTable(); showStatus(importStatus, "3 alunos de exemplo carregados.");
     });
-    document.getElementById("excelInput").addEventListener("change", (e) => {
-      const f = e.target.files[0]; if (!f) return;
-      const fr = new FileReader();
-      fr.onload = (evt) => {
-        const wb = XLSX.read(new Uint8Array(evt.target.result), { type: "array" });
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
-        students = rows.map((row, idx) => {
-          const ks = Object.keys(row), nk = ks.find((k) => /num|nº|n°|chamada/i.test(k)), nm = ks.find((k) => /nome|aluno/i.test(k));
-          const nome = nm ? String(row[nm]).trim() : "";
-          return nome ? { numero: parseInt(nk ? row[nk] : idx + 1, 10) || (idx + 1), nome } : null;
-        }).filter(Boolean).sort((a, b) => a.numero - b.numero);
-        renderStudentsTable(); showStatus(document.getElementById("importStatus"), `${students.length} aluno(s) importado(s).`);
+
+    excelInput.addEventListener("change", (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const data = new Uint8Array(evt.target.result);
+          const wb = XLSX.read(data, { type: "array" });
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
+          const parsed = [];
+          rows.forEach((row, idx) => {
+            const keys = Object.keys(row);
+            const numKey = keys.find((k) => /num|nº|n°|chamada|id|matricula/i.test(k));
+            const nameKey = keys.find((k) => /nome|aluno|estudante/i.test(k));
+            const numeroRaw = numKey ? row[numKey] : (idx + 1);
+            const nomeRaw = nameKey ? String(row[nameKey]).trim() : "";
+            if (nomeRaw) parsed.push({ numero: parseInt(numeroRaw, 10) || (idx + 1), nome: nomeRaw });
+          });
+          if (!parsed.length) return showStatus(importStatus, "Colunas 'Numero' e 'Nome' não encontradas.", true);
+          students = parsed.sort((a, b) => a.numero - b.numero);
+          renderStudentsTable(); showStatus(importStatus, `${students.length} aluno(s) importado(s)!`);
+        } catch (err) { showStatus(importStatus, "Erro: " + err.message, true); }
       };
-      fr.readAsArrayBuffer(f);
+      reader.readAsArrayBuffer(file);
     });
 
     function generateQRDataURL(text) {
       return new Promise((resolve) => {
-        const c = document.getElementById("qr-hidden"); c.innerHTML = "";
-        new QRCode(c, { text: String(text).slice(0, 120), width: 180, height: 180, correctLevel: QRCode.CorrectLevel.L });
-        setTimeout(() => { const cv = c.querySelector("canvas"); resolve(cv ? cv.toDataURL("image/png") : (c.querySelector("img")?.src || "")); }, 25);
+        const container = document.getElementById("qr-hidden"); container.innerHTML = "";
+        try {
+          new QRCode(container, { text: String(text).slice(0, 120), width: 180, height: 180, correctLevel: QRCode.CorrectLevel.L });
+          setTimeout(() => { const c = container.querySelector("canvas"); resolve(c ? c.toDataURL("image/png") : (container.querySelector("img")?.src || "")); }, 25);
+        } catch (_) { resolve(""); }
       });
     }
+
+    function formatDateBR(iso) { if (!iso) return ""; const [y, m, d] = iso.split("-"); return `${d}/${m}/${y}`; }
+
     function buildQuestionEntries(qCount, useSubjects, subjList = subjects) {
       if (!useSubjects) return Array.from({ length: qCount }, (_, i) => ({ type: "question", qNum: i + 1 }));
       const entries = []; let qNum = 1;
-      for (const s of subjList) {
-        const cnt = Math.max(1, parseInt(s.count, 10) || 1), st = qNum, en = Math.min(qCount, qNum + cnt - 1);
+      for (const subj of subjList) {
+        const count = Math.max(1, parseInt(subj.count, 10) || 1);
+        const startQ = qNum, endQ = Math.min(qCount, qNum + count - 1);
         if (qNum > qCount) break;
-        entries.push({ type: "header", label: `${(s.name || "Disciplina").toUpperCase()} (${st}-${en})` });
-        for (let q = st; q <= en; q++) { entries.push({ type: "question", qNum: q }); qNum++; }
+        entries.push({ type: "header", label: `${(subj.name || "Disciplina").toUpperCase()} (${String(startQ).padStart(2, "0")}–${String(endQ).padStart(2, "0")})` });
+        for (let q = startQ; q <= endQ; q++) { entries.push({ type: "question", qNum: q }); qNum++; }
       }
       while (qNum <= qCount) { entries.push({ type: "question", qNum }); qNum++; }
       return entries;
     }
 
-    function drawPdfAnchors(doc, x0, y0, x1, y1) {
-      const s = 6.5;
-      doc.setFillColor(15, 23, 42);
-      [[x0, y0], [x1 - s, y0], [x0, y1 - s], [x1 - s, y1 - s]].forEach(([x, y]) => doc.rect(x, y, s, s, "F"));
-    }
-
     btnGeneratePdf.addEventListener("click", async () => {
-      const schoolName = document.getElementById("schoolName").value.trim() || "Escola", examTitle = document.getElementById("examTitle").value.trim() || "Avaliação";
-      const examId = (document.getElementById("examId").value.trim() || "PRV-001").toUpperCase(), className = document.getElementById("className").value.trim() || "-";
-      const qCount = parseInt(numQuestionsEl.value, 10) || 30, altCount = parseInt(document.getElementById("numAlternatives").value, 10) || 5;
-      const useSubjects = splitBySubjectEl.value === "yes", colsSetting = document.getElementById("layoutCols").value, rowStyle = document.getElementById("rowStyle").value;
-      const bubbleScale = parseFloat(document.getElementById("bubbleScale").value) || 1, rowSpacing = parseFloat(document.getElementById("rowSpacing").value) || 1;
+      const schoolName = document.getElementById("schoolName").value.trim() || "Escola";
+      const examTitle = document.getElementById("examTitle").value.trim() || "Avaliação";
+      const examId = (document.getElementById("examId").value.trim() || "PRV-001").toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 20);
+      const className = document.getElementById("className").value.trim() || "-";
+      const examDate = formatDateBR(document.getElementById("examDate").value);
+      const qCount = parseInt(numQuestionsEl.value, 10);
+      const altCount = parseInt(document.getElementById("numAlternatives").value, 10);
+      const useSubjects = splitBySubjectEl.value === "yes";
+      const colsSetting = document.getElementById("layoutCols").value;
+      const rowStyle = document.getElementById("rowStyle").value;
+      const bubbleScale = parseFloat(document.getElementById("bubbleScale").value) || 1;
+      const rowSpacing = parseFloat(document.getElementById("rowSpacing").value) || 1;
+
+      if (isNaN(qCount) || qCount < 5 || qCount > 80) return showStatus(pdfStatus, "Total deve ser entre 5 e 80.", true);
+      if (useSubjects && getSubjectsSum() !== qCount) return showStatus(pdfStatus, "Soma das disciplinas diferente do total.", true);
+
       saveExamMetaToStorage();
-      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" }), letters = ["A", "B", "C", "D", "E"].slice(0, altCount), entries = buildQuestionEntries(qCount, useSubjects);
-      const cols = colsSetting === "auto" ? (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4))) : parseInt(colsSetting, 10);
-      const rowsPerCol = Math.ceil(entries.length / cols), gridLeft = 18, gridRight = 192, gridTop = 74, gridBottom = 276;
-      const colWidth = (gridRight - gridLeft) / cols, rowHeight = Math.min(9.4, Math.min(8.0, (gridBottom - gridTop - 14) / Math.max(1, rowsPerCol)) * rowSpacing);
-      const bubbleRadius = (cols >= 4 ? 2.0 : (cols === 3 ? 2.3 : 2.7)) * bubbleScale;
+      btnGeneratePdf.disabled = true;
+      showStatus(pdfStatus, `Gerando PDF para ${students.length} aluno(s)...`);
 
-      for (let i = 0; i < students.length; i++) {
-        const s = students[i]; if (i > 0) doc.addPage();
-        doc.rect(12, 10, 186, 52); doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text(`${schoolName} — ${examTitle}`, 18, 20);
-        doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.text(`Turma: ${className} | Código: ${examId} | ${qCount}Q`, 18, 32);
-        doc.setFont("helvetica", "bold"); doc.text(`Nº ${String(s.numero).padStart(2, "0")} — ${s.nome.toUpperCase()}`, 18, 50);
-        const qr = await generateQRDataURL(`${examId}|${s.numero}|${qCount}|${altCount}`); if (qr) doc.addImage(qr, "PNG", 162, 14, 30, 30);
+      try {
+        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+        const letters = ["A", "B", "C", "D", "E"].slice(0, altCount);
+        const entries = buildQuestionEntries(qCount, useSubjects);
+        const gridTop = 74, gridBottom = 276, gridLeft = 18, gridRight = 192, anchorSize = 3.2;
+        const cols = colsSetting === "auto" ? (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4))) : parseInt(colsSetting, 10);
+        const rowsPerCol = Math.ceil(entries.length / cols);
+        const colWidth = (gridRight - gridLeft) / cols;
+        const baseRowHeight = Math.min(8.0, (gridBottom - gridTop - 14) / Math.max(1, rowsPerCol));
+        const rowHeight = Math.min(9.4, baseRowHeight * rowSpacing);
+        const bubbleRadius = (cols >= 4 ? 2.0 : (cols === 3 ? 2.3 : 2.7)) * bubbleScale;
 
-        drawPdfAnchors(doc, 12, 68, 198, 284);
-
-        let qVis = 0;
-        for (let idx = 0; idx < entries.length; idx++) {
-          const e = entries[idx], cIdx = Math.floor(idx / rowsPerCol), rIdx = idx % rowsPerCol, sx = gridLeft + cIdx * colWidth + 4.5, y = gridTop + 11 + rIdx * rowHeight;
-          if (e.type === "header") { doc.setFillColor(203, 213, 225); doc.rect(sx - 1.5, y - 3.8, colWidth - 8, 5.2, "F"); doc.setFontSize(7); doc.text(e.label, sx + 1, y + 0.3); qVis = 0; continue; }
-          if (rowStyle === "zebra" && qVis % 2 === 1) { doc.setFillColor(241, 245, 249); doc.rect(sx - 1.5, y - 3, colWidth - 8, 6, "F"); }
-          qVis++; doc.setFontSize(8); doc.text(String(e.qNum).padStart(2, "0"), sx, y + 1);
-          const bx0 = sx + 9, step = cols >= 4 ? 5.6 : (cols === 3 ? 7.4 : 9.6);
-          for (let a = 0; a < altCount; a++) { const bx = bx0 + a * step; doc.setFillColor(255, 255, 255); doc.circle(bx, y, bubbleRadius, "FD"); doc.text(letters[a], bx, y + 0.9, { align: "center" }); }
+        const firstY = gridTop + 11;
+        const lastY = firstY + Math.max(0, rowsPerCol - 1) * rowHeight;
+        const topAnchorY = firstY - bubbleRadius - 1.2;
+        const bottomAnchorY = lastY + bubbleRadius - anchorSize + 1.2;
+        const anchorPairs = qCount <= 15 ? 2 : (qCount <= 35 ? 4 : 5);
+        const anchorYs = Array.from({ length: anchorPairs }, (_, k) =>
+          anchorPairs === 1 ? topAnchorY : topAnchorY + ((bottomAnchorY - topAnchorY) * k) / (anchorPairs - 1)
+        );
+        const anchorXs = [gridLeft - anchorSize - 0.8];
+        for (let c = 1; c < cols; c++) {
+          anchorXs.push(gridLeft + c * colWidth - anchorSize / 2);
         }
-      }
-      doc.save(`cartoes_${examId}_${qCount}q.pdf`); showStatus(document.getElementById("pdfStatus"), "PDF gerado com 4 âncoras!");
+        anchorXs.push(gridRight + 0.8);
+
+        for (let i = 0; i < students.length; i++) {
+          const student = students[i];
+          if (i > 0) doc.addPage();
+          doc.setDrawColor(30, 41, 59); doc.setLineWidth(0.4); doc.rect(12, 10, 186, 52);
+          doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.text(schoolName.toUpperCase(), 18, 19);
+          doc.setFontSize(11); doc.text(examTitle, 18, 26);
+          doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+          doc.text(`Turma: ${className}`, 18, 33); doc.text(`Data: ${examDate}`, 80, 33);
+          doc.text(`Código: ${examId} | Questões: ${qCount} (${letters[0]}-${letters[letters.length - 1]})`, 18, 39);
+          doc.setFillColor(241, 245, 249); doc.rect(16, 43, 140, 14, "F");
+          doc.setFont("helvetica", "bold"); doc.setFontSize(11);
+          doc.text(`Nº ${String(student.numero).padStart(2, "0")} — ${student.nome.toUpperCase()}`, 19, 52);
+
+          const qrDataUrl = await generateQRDataURL(`${examId}|${student.numero}|${qCount}|${altCount}`);
+          if (qrDataUrl) doc.addImage(qrDataUrl, "PNG", 162, 14, 30, 30);
+          doc.setFont("helvetica", "normal"); doc.setFontSize(7.5);
+          doc.text(`CH: ${String(student.numero).padStart(2, "0")} | ${qCount}Q`, 177, 48, { align: "center" });
+          doc.setFontSize(8.5); doc.setTextColor(71, 85, 105);
+          doc.text("INSTRUÇÕES: Preencha totalmente a bolinha com caneta preta ou azul escura.", 105, 67, { align: "center" });
+          doc.setTextColor(0, 0, 0);
+
+          doc.setFillColor(0, 0, 0);
+          for (const ay of anchorYs) {
+            for (const ax of anchorXs) {
+              doc.rect(ax, ay, anchorSize, anchorSize, "F");
+            }
+          }
+
+          let qVisualIdx = 0;
+          for (let idx = 0; idx < entries.length; idx++) {
+            const entry = entries[idx];
+            const colIdx = Math.floor(idx / rowsPerCol), rowIdx = idx % rowsPerCol;
+            const startX = gridLeft + colIdx * colWidth + 4.5, y = gridTop + 11 + rowIdx * rowHeight;
+            const rowBoxW = colWidth - 8, rowBoxH = Math.min(6.6, rowHeight - 1.2);
+            if (entry.type === "header") {
+              doc.setFillColor(203, 213, 225); doc.rect(startX - 1.5, y - 3.8, rowBoxW, Math.min(5.8, rowHeight - 1.0), "F");
+              doc.setFont("helvetica", "bold"); doc.setFontSize(cols >= 3 ? 6.5 : 7.5); doc.setTextColor(15, 23, 42);
+              doc.text(entry.label, startX + 1.5, y + 0.3); qVisualIdx = 0; continue;
+            }
+            if (rowStyle === "zebra" && qVisualIdx % 2 === 1) { doc.setFillColor(241, 245, 249); doc.rect(startX - 1.5, y - rowBoxH / 2, rowBoxW, rowBoxH, "F"); }
+            else if (rowStyle === "line") { doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.2); doc.line(startX - 1.5, y + rowBoxH / 2, startX - 1.5 + rowBoxW, y + rowBoxH / 2); }
+            qVisualIdx++;
+            doc.setTextColor(0, 0, 0); doc.setFont("helvetica", "bold"); doc.setFontSize(cols >= 4 ? 7.2 : 8.6);
+            doc.text(String(entry.qNum).padStart(2, "0"), startX, y + 1);
+            const bubbleStartX = startX + (cols >= 4 ? 6.5 : 9.2);
+            const bubbleStep = cols >= 4 ? 5.6 : (cols === 3 ? 7.4 : (cols === 2 ? 9.6 : 11.8));
+            doc.setFont("helvetica", "normal"); doc.setFontSize(cols >= 4 ? 6.2 : 7.2); doc.setLineWidth(0.35); doc.setDrawColor(0, 0, 0);
+            for (let a = 0; a < altCount; a++) {
+              const bx = bubbleStartX + a * bubbleStep;
+              doc.setFillColor(255, 255, 255); doc.circle(bx, y, bubbleRadius, "FD");
+              doc.text(letters[a], bx, y + 0.9, { align: "center" });
+            }
+          }
+        }
+        doc.save(`cartoes_${examId}_${qCount}q.pdf`);
+        showStatus(pdfStatus, `PDF gerado com sucesso! (${students.length} página(s) A4, ${anchorYs.length * anchorXs.length} âncoras).`);
+      } catch (err) { showStatus(pdfStatus, "Erro ao gerar PDF: " + err.message, true); }
+      finally { btnGeneratePdf.disabled = false; }
     });
 
-    // Passo 2
+    // ==================== PASSO 2 ====================
     function loadSavedKeysMap() { try { return JSON.parse(localStorage.getItem(STORAGE_KEYS) || "{}"); } catch (_) { return {}; } }
-    function saveKeysMap(m) { localStorage.setItem(STORAGE_KEYS, JSON.stringify(m)); }
+    function saveKeysMap(map) { localStorage.setItem(STORAGE_KEYS, JSON.stringify(map)); }
+
     function refreshOmrExamSelect() {
-      const sel = document.getElementById("omrExamSelect"), map = loadSavedKeysMap(), ids = Object.keys(map);
-      sel.innerHTML = ids.length ? ids.map((id) => `<option value="${id}">${id} (${map[id].qCount}Q)</option>`).join("") : `<option value="">Nenhum gabarito</option>`;
+      const sel = document.getElementById("omrExamSelect");
+      const map = loadSavedKeysMap();
+      const ids = Object.keys(map);
+      sel.innerHTML = ids.length
+        ? ids.map((id) => `<option value="${id}">${id} (${map[id].qCount}Q)</option>`).join("")
+        : `<option value="">Nenhum gabarito guardado</option>`;
     }
+
     function renderSavedKeysChips() {
-      const wrap = document.getElementById("savedKeysChips"), map = loadSavedKeysMap(), ids = Object.keys(map);
-      wrap.innerHTML = ids.length ? "" : `<span class="hint">Nenhum gabarito guardado.</span>`;
+      const wrap = document.getElementById("savedKeysChips"); const map = loadSavedKeysMap(); const ids = Object.keys(map);
+      if (!ids.length) return (wrap.innerHTML = `<span class="hint">Nenhum gabarito guardado ainda.</span>`);
+      wrap.innerHTML = `<span class="hint" style="margin-right:6px;">Guardados:</span>`;
       ids.forEach((id) => {
         const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = `${id} (${map[id].qCount}Q)`;
         b.addEventListener("click", () => {
-          const rec = map[id]; document.getElementById("keyExamId").value = rec.examId; document.getElementById("keyNumQuestions").value = rec.qCount;
-          document.getElementById("keyNumAlternatives").value = rec.altCount; currentKeyAnswers = { ...(rec.answers || {}) }; renderAnswerKeyEditor();
+          const rec = map[id];
+          document.getElementById("keyExamId").value = rec.examId; document.getElementById("keyNumQuestions").value = rec.qCount;
+          document.getElementById("keyNumAlternatives").value = rec.altCount; currentKeyAnswers = { ...(rec.answers || {}) };
+          renderAnswerKeyEditor(); showStatus(keyStatus, `Gabarito "${id}" carregado.`);
         });
         wrap.appendChild(b);
       });
     }
+
     function renderAnswerKeyEditor() {
-      const qCount = Math.min(80, Math.max(5, parseInt(document.getElementById("keyNumQuestions").value, 10) || 30)), altCount = parseInt(document.getElementById("keyNumAlternatives").value, 10) || 5;
-      const letters = ["A", "B", "C", "D", "E"].slice(0, altCount), container = document.getElementById("answerKeyContainer"); container.innerHTML = "";
-      const grid = document.createElement("div"); grid.className = "key-grid";
-      for (let q = 1; q <= qCount; q++) {
-        const item = document.createElement("div"); item.className = "key-item"; item.innerHTML = `<span class="key-q">${String(q).padStart(2, "0")}</span>`;
-        const opts = document.createElement("div"); opts.className = "opt-group";
-        [...letters, "*"].forEach((opt) => {
-          const btn = document.createElement("button"); btn.type = "button";
-          btn.className = "opt-btn" + (opt === "*" ? " void" : "") + (currentKeyAnswers[q] === opt ? " active" : ""); btn.textContent = opt;
-          btn.addEventListener("click", () => { if (currentKeyAnswers[q] === opt) delete currentKeyAnswers[q]; else currentKeyAnswers[q] = opt; renderAnswerKeyEditor(); });
-          opts.appendChild(btn);
-        });
-        item.appendChild(opts); grid.appendChild(item);
-      }
-      container.appendChild(grid);
-    }
-    document.getElementById("btnSyncFromStep1").addEventListener("click", () => { const m = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null"); if (!m) return; document.getElementById("keyExamId").value = m.examId; document.getElementById("keyNumQuestions").value = m.qCount; document.getElementById("keyNumAlternatives").value = m.altCount; renderAnswerKeyEditor(); });
-    document.getElementById("btnClearKey").addEventListener("click", () => { currentKeyAnswers = {}; renderAnswerKeyEditor(); });
-    document.getElementById("btnSaveKey").addEventListener("click", () => { const examId = (document.getElementById("keyExamId").value.trim() || "PRV-001").toUpperCase(), map = loadSavedKeysMap(); map[examId] = { examId, qCount: parseInt(document.getElementById("keyNumQuestions").value, 10) || 30, altCount: parseInt(document.getElementById("keyNumAlternatives").value, 10) || 5, answers: { ...currentKeyAnswers } }; saveKeysMap(map); renderSavedKeysChips(); refreshOmrExamSelect(); showStatus(document.getElementById("keyStatus"), `Gabarito "${examId}" guardado.`); });
-    document.getElementById("btnExportKey").addEventListener("click", () => { const examId = (document.getElementById("keyExamId").value.trim() || "PRV-001").toUpperCase(); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ examId, answers: currentKeyAnswers }, null, 2)], { type: "application/json" })); a.download = `gabarito_${examId}.json`; a.click(); });
-    document.getElementById("importKeyInput").addEventListener("change", (e) => { const f = e.target.files[0]; if (!f) return; const fr = new FileReader(); fr.onload = (evt) => { currentKeyAnswers = JSON.parse(evt.target.result).answers || {}; renderAnswerKeyEditor(); }; fr.readAsText(f); });
-    document.getElementById("keyNumQuestions").addEventListener("change", renderAnswerKeyEditor); document.getElementById("keyNumAlternatives").addEventListener("change", renderAnswerKeyEditor);
-
-    // Passo 3: QR -> Âncoras na Câmera -> WarpPerspective -> Bip -> Confirmar para Salvar
-    let camStream = null, torchOn = false, scanTimer = null;
-    const cameraVideo = document.getElementById("cameraVideo"), capturedCanvas = document.getElementById("capturedCanvas"), warpedCanvas = document.getElementById("warpedCanvas");
-    const btnStartCam = document.getElementById("btnStartCam"), btnStopCam = document.getElementById("btnStopCam"), btnCapture = document.getElementById("btnCapture"), btnTorch = document.getElementById("btnTorch"), btnRotatePhoto = document.getElementById("btnRotatePhoto"), btnRunOmr = document.getElementById("btnRunOmr"), camStatus = document.getElementById("camStatus");
-
-    function stopScanLoop() { if (scanTimer) { clearInterval(scanTimer); scanTimer = null; } }
-    function stopCamera() {
-      stopScanLoop();
-      if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
-      cameraVideo.srcObject = null; btnStartCam.disabled = false; btnStopCam.disabled = true; btnCapture.disabled = true; btnTorch.style.display = "none";
-      setAnchorLockUI([false, false, false, false]);
-    }
-    function parseQrPayload(raw) { if (!raw) return null; const p = raw.split("|"); if (p.length < 4) return null; return { examId: p[0].toUpperCase(), studentNum: parseInt(p[1], 10) || null, qCount: parseInt(p[2], 10) || 30, altCount: parseInt(p[3], 10) || 5 }; }
-
-    function findDarkAnchorInRegion(grayMat, rx0, ry0, rx1, ry1) {
-      const w = grayMat.cols, h = grayMat.rows, data = grayMat.data;
-      const x0 = Math.max(0, Math.floor(rx0)), y0 = Math.max(0, Math.floor(ry0));
-      const x1 = Math.min(w - 1, Math.ceil(rx1)), y1 = Math.min(h - 1, Math.ceil(ry1));
-      const win = Math.max(8, Math.round(Math.min(w, h) * 0.035));
-      let bestScore = Infinity, bestPt = null;
-      for (let y = y0; y <= y1 - win; y += 3) {
-        for (let x = x0; x <= x1 - win; x += 3) {
-          let sum = 0, n = 0;
-          for (let dy = 0; dy < win; dy += 2) {
-            const row = (y + dy) * w;
-            for (let dx = 0; dx < win; dx += 2) { sum += data[row + x + dx]; n++; }
-          }
-          const avg = sum / Math.max(1, n);
-          if (avg < bestScore) { bestScore = avg; bestPt = { x: x + win / 2, y: y + win / 2, avg }; }
+      const qCount = Math.min(80, Math.max(5, parseInt(document.getElementById("keyNumQuestions").value, 10) || 30));
+      const altCount = parseInt(document.getElementById("keyNumAlternatives").value, 10) || 5;
+      const letters = ["A", "B", "C", "D", "E"].slice(0, altCount);
+      const container = document.getElementById("answerKeyContainer"); container.innerHTML = "";
+      const meta = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null");
+      const useSubjects = meta && meta.useSubjects && Array.isArray(meta.subjects) && meta.qCount === qCount;
+      const sections = useSubjects ? meta.subjects.map((s) => ({ name: s.name, count: parseInt(s.count, 10) || 0 })) : [{ name: "Prova Completa", count: qCount }];
+      let qPointer = 1;
+      sections.forEach((sec) => {
+        if (qPointer > qCount) return;
+        const startQ = qPointer, endQ = Math.min(qCount, startQ + sec.count - 1); qPointer = endQ + 1;
+        const box = document.createElement("div"); box.className = "key-section";
+        box.innerHTML = `<div class="key-section-title"><span>${sec.name}</span><span>Questões ${startQ} a ${endQ}</span></div>`;
+        const grid = document.createElement("div"); grid.className = "key-grid";
+        for (let q = startQ; q <= endQ; q++) {
+          const item = document.createElement("div"); item.className = "key-item";
+          const qLabel = document.createElement("span"); qLabel.className = "key-q"; qLabel.textContent = String(q).padStart(2, "0");
+          const opts = document.createElement("div"); opts.className = "opt-group";
+          [...letters, "*"].forEach((opt) => {
+            const btn = document.createElement("button"); btn.type = "button";
+            btn.className = "opt-btn" + (opt === "*" ? " void" : "") + (currentKeyAnswers[q] === opt ? " active" : "");
+            btn.textContent = opt;
+            btn.addEventListener("click", () => { if (currentKeyAnswers[q] === opt) delete currentKeyAnswers[q]; else currentKeyAnswers[q] = opt; renderAnswerKeyEditor(); });
+            opts.appendChild(btn);
+          });
+          item.appendChild(qLabel); item.appendChild(opts); grid.appendChild(item);
         }
-      }
-      return bestPt && bestPt.avg < 110 ? bestPt : null;
+        box.appendChild(grid); container.appendChild(box);
+      });
     }
 
-    function detectFourAnchors(canvasEl) {
-      if (!opencvReady || typeof cv === "undefined") return { ok: false, locks: [false, false, false, false], pts: null };
-      const src = cv.imread(canvasEl), gray = new cv.Mat();
-      cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-      const w = gray.cols, h = gray.rows;
-      const padX = w * 0.07, padY = h * 0.07, box = Math.min(w, h) * 0.22;
-
-      const tl = findDarkAnchorInRegion(gray, padX * 0.4, padY * 0.4, padX + box, padY + box);
-      const tr = findDarkAnchorInRegion(gray, w - padX - box, padY * 0.4, w - padX * 0.4, padY + box);
-      const bl = findDarkAnchorInRegion(gray, padX * 0.4, h - padY - box, padX + box, h - padY * 0.4);
-      const br = findDarkAnchorInRegion(gray, w - padX - box, h - padY - box, w - padX * 0.4, h - padY * 0.4);
-      src.delete(); gray.delete();
-
-      const locks = [!!tl, !!tr, !!bl, !!br];
-      const ok = locks.every(Boolean);
-      return { ok, locks, pts: ok ? [tl, tr, bl, br] : null };
-    }
-
-    function startScanLoop() {
-      stopScanLoop();
-      const tmp = document.createElement("canvas"), tctx = tmp.getContext("2d", { willReadFrequently: true });
-      scanTimer = setInterval(() => {
-        if (!camStream || !cameraVideo.videoWidth) return;
-        tmp.width = 480; tmp.height = Math.round((cameraVideo.videoHeight / cameraVideo.videoWidth) * 480);
-        tctx.drawImage(cameraVideo, 0, 0, tmp.width, tmp.height);
-
-        if (!lockedStudent) {
-          const img = tctx.getImageData(0, 0, tmp.width, tmp.height);
-          const code = window.jsQR ? jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" }) : null;
-          const parsed = parseQrPayload(code?.data);
-          if (parsed && parsed.studentNum) {
-            lockedStudent = parsed; scanStage = "bubbles"; alignStreak = 0;
-            const sel = document.getElementById("omrExamSelect"); if ([...sel.options].some((o) => o.value === parsed.examId)) sel.value = parsed.examId;
-            playBeep("ok"); updateStageUI();
-            showStatus(camStatus, `Aluno Nº ${parsed.studentNum} identificado! Alinhe as 4 âncoras.`);
-          }
-          return;
-        }
-
-        const det = detectFourAnchors(tmp);
-        setAnchorLockUI(det.locks);
-        if (det.ok) {
-          alignStreak++;
-          document.getElementById("guideLabel").textContent = `Âncoras alinhadas (${alignStreak}/3) — mantenha firme`;
-          if (document.getElementById("chkAutoAnchor")?.checked && alignStreak >= 3 && !captureCooldown) {
-            captureCooldown = true; alignStreak = 0;
-            captureAndProcess(true);
-            setTimeout(() => { captureCooldown = false; }, 1800);
-          }
-        } else {
-          alignStreak = 0;
-          document.getElementById("guideLabel").textContent = `Etapa 2: Âncoras detectadas ${det.locks.filter(Boolean).length}/4`;
-        }
-      }, 240);
-    }
-
-    btnStartCam.addEventListener("click", async () => {
-      try {
-        camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 1920 } }, audio: false });
-        cameraVideo.srcObject = camStream; btnStartCam.disabled = true; btnStopCam.disabled = false; btnCapture.disabled = false;
-        const track = camStream.getVideoTracks()[0], caps = track.getCapabilities?.() || {};
-        if (caps.torch) btnTorch.style.display = "inline-flex";
-        if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous")) track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
-        updateStageUI(); startScanLoop();
-      } catch (err) { showStatus(camStatus, "Erro na câmera: " + err.message, true); }
+    document.getElementById("btnSyncFromStep1").addEventListener("click", () => {
+      const meta = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null");
+      if (!meta) return showStatus(keyStatus, "Sem dados do Passo 1.", true);
+      document.getElementById("keyExamId").value = meta.examId; document.getElementById("keyNumQuestions").value = meta.qCount;
+      document.getElementById("keyNumAlternatives").value = meta.altCount; renderAnswerKeyEditor(); showStatus(keyStatus, "Sincronizado.");
     });
-    btnStopCam.addEventListener("click", () => { stopCamera(); showStatus(camStatus, "Câmera fechada."); });
-    btnTorch.addEventListener("click", async () => { if (!camStream) return; torchOn = !torchOn; await camStream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: torchOn }] }); });
+    document.getElementById("btnClearKey").addEventListener("click", () => { currentKeyAnswers = {}; renderAnswerKeyEditor(); showStatus(keyStatus, "Limpo."); });
+    document.getElementById("btnSaveKey").addEventListener("click", () => {
+      const examId = (document.getElementById("keyExamId").value.trim() || "PRV-001").toUpperCase();
+      const map = loadSavedKeysMap();
+      map[examId] = { examId, qCount: parseInt(document.getElementById("keyNumQuestions").value, 10) || 30, altCount: parseInt(document.getElementById("keyNumAlternatives").value, 10) || 5, answers: { ...currentKeyAnswers }, updatedAt: new Date().toISOString() };
+      saveKeysMap(map); renderSavedKeysChips(); refreshOmrExamSelect(); showStatus(keyStatus, `Gabarito "${examId}" guardado.`);
+    });
+    document.getElementById("btnExportKey").addEventListener("click", () => {
+      const examId = (document.getElementById("keyExamId").value.trim() || "PRV-001").toUpperCase();
+      const blob = new Blob([JSON.stringify({ examId, qCount: parseInt(document.getElementById("keyNumQuestions").value, 10) || 30, altCount: parseInt(document.getElementById("keyNumAlternatives").value, 10) || 5, answers: currentKeyAnswers }, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `gabarito_${examId}.json`; a.click(); URL.revokeObjectURL(url);
+    });
+    document.getElementById("importKeyInput").addEventListener("change", (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const d = JSON.parse(evt.target.result);
+          document.getElementById("keyExamId").value = d.examId || "PRV-001"; document.getElementById("keyNumQuestions").value = d.qCount || 30;
+          document.getElementById("keyNumAlternatives").value = d.altCount || 5; currentKeyAnswers = d.answers || {};
+          renderAnswerKeyEditor(); refreshOmrExamSelect(); showStatus(keyStatus, "JSON importado.");
+        } catch (err) { showStatus(keyStatus, "JSON inválido: " + err.message, true); }
+      };
+      reader.readAsText(file);
+    });
+    document.getElementById("keyNumQuestions").addEventListener("change", renderAnswerKeyEditor);
+    document.getElementById("keyNumAlternatives").addEventListener("change", renderAnswerKeyEditor);
 
-    function captureAndProcess(fromAutoAnchor = false) {
-      if (!cameraVideo.videoWidth) return;
-      capturedCanvas.width = cameraVideo.videoWidth; capturedCanvas.height = cameraVideo.videoHeight;
-      capturedCanvas.getContext("2d").drawImage(cameraVideo, 0, 0);
-      capturedCanvas.style.display = "block"; btnRotatePhoto.disabled = false; btnRunOmr.disabled = false;
-      runOmrPipeline(fromAutoAnchor);
+    // ==================== PASSO 3 & 4: CÂMERA + ROI + FALLBACK ====================
+    let camStream = null, torchOn = false;
+    let liveDetectTimer = null, smoothedCorners = null, stableFrames = 0;
+    let lastAutoKey = "", autoCooldownUntil = 0, resumeTrackTimer = null;
+
+    const cameraVideo = document.getElementById("cameraVideo");
+    const capturedCanvas = document.getElementById("capturedCanvas");
+    const warpedCanvas = document.getElementById("warpedCanvas");
+    const btnStartCam = document.getElementById("btnStartCam");
+    const btnStopCam = document.getElementById("btnStopCam");
+    const btnCapture = document.getElementById("btnCapture");
+    const btnTorch = document.getElementById("btnTorch");
+    const btnRotatePhoto = document.getElementById("btnRotatePhoto");
+    const btnRunOmr = document.getElementById("btnRunOmr");
+    const chkAutoCapture = document.getElementById("chkAutoCapture");
+    const camStatus = document.getElementById("camStatus");
+
+    // ---------- Estado do HUD do scanner ----------
+    const scannerEl = document.getElementById("scanner");
+    const scanPillText = document.getElementById("scanPillText");
+    const guideLabel = document.getElementById("guideLabel");
+    const lockBar = document.getElementById("lockBar");
+    const anchorCountEl = document.getElementById("anchorCount");
+
+    function setScanUi(state, pill, hint, progress = 0, count = null) {
+      scannerEl.dataset.state = state;
+      if (pill != null) scanPillText.textContent = pill;
+      if (hint != null) guideLabel.textContent = hint;
+      lockBar.style.width = Math.round(Math.max(0, Math.min(1, progress)) * 100) + "%";
+      if (count == null) anchorCountEl.hidden = true;
+      else { anchorCountEl.hidden = false; anchorCountEl.textContent = `${count} âncora${count === 1 ? "" : "s"}`; }
     }
-    btnCapture.addEventListener("click", () => captureAndProcess(false));
+    function flashScanner() {
+      scannerEl.classList.remove("flash"); void scannerEl.offsetWidth; scannerEl.classList.add("flash");
+    }
+    // A caixa do vídeo acompanha a proporção real da câmera: o overlay fica alinhado com a imagem (sem corte do object-fit)
+    function syncScannerAspect() {
+      const vw = cameraVideo.videoWidth, vh = cameraVideo.videoHeight;
+      if (!vw || !vh) return;
+      scannerEl.style.aspectRatio = `${vw} / ${vh}`;
+      scannerEl.style.setProperty("--ar", (vw / vh).toFixed(4));
+      scannerEl.classList.toggle("landscape", vw > vh);
+    }
+    cameraVideo.addEventListener("loadedmetadata", syncScannerAspect);
+    cameraVideo.addEventListener("resize", syncScannerAspect);
 
-    document.getElementById("uploadPhotoInput").addEventListener("change", (e) => {
-      const f = e.target.files[0]; if (!f) return; const img = new Image();
-      img.onload = () => { capturedCanvas.width = img.width; capturedCanvas.height = img.height; capturedCanvas.getContext("2d").drawImage(img, 0, 0); capturedCanvas.style.display = "block"; btnRotatePhoto.disabled = false; btnRunOmr.disabled = false; runOmrPipeline(false); };
-      img.src = URL.createObjectURL(f);
-    });
-    btnRotatePhoto.addEventListener("click", () => {
-      const tmp = document.createElement("canvas"); tmp.width = capturedCanvas.height; tmp.height = capturedCanvas.width;
-      const ctx = tmp.getContext("2d"); ctx.translate(tmp.width / 2, tmp.height / 2); ctx.rotate(Math.PI / 2); ctx.drawImage(capturedCanvas, -capturedCanvas.width / 2, -capturedCanvas.height / 2);
-      capturedCanvas.width = tmp.width; capturedCanvas.height = tmp.height; capturedCanvas.getContext("2d").drawImage(tmp, 0, 0); runOmrPipeline(false);
-    });
-    btnRunOmr.addEventListener("click", () => runOmrPipeline(false));
+    let liveMisses = 0, requireRelease = false, liveFrameNo = 0;
+    let lastAnchorDiag = { count: 0, points: [], rotated: false };
+    const STABLE_NEEDED = 6; // ~1 s com o quadro estável
 
-    function applyPerspectiveWarp(srcCanvas, outCanvas) {
-      outCanvas.width = 1000; outCanvas.height = 1200;
-      const ctxOut = outCanvas.getContext("2d");
-      if (!opencvReady || typeof cv === "undefined") {
-        ctxOut.drawImage(srcCanvas, 0, 0, 1000, 1200);
-        return false;
-      }
-      const det = detectFourAnchors(srcCanvas);
-      if (!det.ok || !det.pts) {
-        ctxOut.drawImage(srcCanvas, 0, 0, 1000, 1200);
-        return false;
-      }
-      const [tl, tr, bl, br] = det.pts;
-      const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [tl.x, tl.y, tr.x, tr.y, br.x, br.y, bl.x, bl.y]);
-      const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [45, 45, 955, 45, 955, 1155, 45, 1155]);
-      const M = cv.getPerspectiveTransform(srcTri, dstTri);
-      const srcMat = cv.imread(srcCanvas), dstMat = new cv.Mat();
-      cv.warpPerspective(srcMat, dstMat, M, new cv.Size(1000, 1200), cv.INTER_LINEAR, cv.BORDER_REPLICATE);
-      cv.imshow(outCanvas, dstMat);
-      srcTri.delete(); dstTri.delete(); M.delete(); srcMat.delete(); dstMat.delete();
+    function stopLiveAnchorTracking() {
+      if (liveDetectTimer) { clearInterval(liveDetectTimer); liveDetectTimer = null; }
+      if (resumeTrackTimer) { clearTimeout(resumeTrackTimer); resumeTrackTimer = null; }
+      smoothedCorners = null;
+      stableFrames = 0;
+      liveMisses = 0;
+      const overlay = document.getElementById("liveOverlayCanvas");
+      if (overlay) overlay.getContext("2d").clearRect(0, 0, overlay.width, overlay.height);
+    }
+
+    function canAutoRegister(qrInfo) {
+      const now = Date.now();
+      if (now < autoCooldownUntil) return false;
+      const key = qrInfo ? `${qrInfo.examId}|${qrInfo.studentNum}` : "NO_QR";
+      if (key !== "NO_QR" && key === lastAutoKey) return false;
+      lastAutoKey = key;
+      autoCooldownUntil = now + 2500;
       return true;
     }
 
-    function sampleGridByBounds(grayMat, qCount, altCount, lastExam, offXpct, offYpct) {
-      const cols = lastExam?.colsSetting && lastExam.colsSetting !== "auto" ? parseInt(lastExam.colsSetting, 10) : (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4)));
-      const entries = buildQuestionEntries(qCount, !!lastExam?.useSubjects, lastExam?.subjects || subjects);
-      const rowsPerCol = Math.ceil(entries.length / cols);
-      const w = grayMat.cols, h = grayMat.rows, data = grayMat.data;
-      const dx = w * offXpct, dy = h * offYpct;
-      const left = 55 + dx, right = 945 + dx, top = 65 + dy, bottom = 1135 + dy;
-      const colW = (right - left) / cols, rowH = (bottom - top) / Math.max(1, rowsPerCol);
-      const r = Math.max(5, Math.min(16, rowH * 0.30));
-      const qMap = new Map();
+    // ==================== DETECÇÃO DE ÂNCORAS (v2) ====================
+    // Melhorias: contornos internos (RETR_CCOMP, fundo escuro não esconde âncoras), resolução normalizada, limiar adaptativo proporcional ao tamanho, contraste relativo
+    // (funciona com pouca luz), rejeição de bolhas preenchidas/QR, tamanho consistente entre âncoras,
+    // validação geométrica do quadrilátero e várias tentativas de limiarização.
+    const oddInt = (n) => { n = Math.round(n); return n % 2 === 0 ? n + 1 : n; };
+    const ptDist = (a, b) => Math.hypot(a.cx - b.cx, a.cy - b.cy);
+    const crossPts = (o, a, b) => (a.cx - o.cx) * (b.cy - o.cy) - (a.cy - o.cy) * (b.cx - o.cx);
 
-      for (let idx = 0; idx < entries.length; idx++) {
-        const e = entries[idx]; if (e.type !== "question") continue;
-        const cIdx = Math.floor(idx / rowsPerCol), rIdx = idx % rowsPerCol;
-        const y = top + (rIdx + 0.5) * rowH;
-        const x0 = left + cIdx * colW + colW * 0.30, spanX = colW * 0.58, stepX = altCount > 1 ? spanX / (altCount - 1) : 0;
-        const items = [], raw = [];
-        for (let a = 0; a < altCount; a++) {
-          const cx = x0 + a * stepX;
-          const px0 = Math.max(0, Math.floor(cx - r)), py0 = Math.max(0, Math.floor(y - r)), px1 = Math.min(w - 1, Math.ceil(cx + r)), py1 = Math.min(h - 1, Math.ceil(y + r));
-          let dark = 0, tot = 0;
-          for (let py = py0; py <= py1; py++) for (let px = px0; px <= px1; px++) if (Math.hypot(px - cx, py - y) <= r * 0.72) { tot++; if (data[py * w + px] < 145) dark++; }
-          const ratio = tot ? dark / tot : 0; raw.push(ratio); items.push({ cx, cy: y, r, innerRatio: ratio });
-        }
-        const med = [...raw].sort((a, b) => a - b)[Math.floor(raw.length / 2)] || 0;
-        items.forEach((it) => { it.delta = it.innerRatio - med; it.raw = it.innerRatio; });
-        qMap.set(e.qNum, { items });
-      }
-      return Array.from({ length: qCount }, (_, i) => qMap.get(i + 1) || { items: Array.from({ length: altCount }, () => ({ cx: 0, cy: 0, r: 8, innerRatio: 0, delta: 0, raw: 0 })) });
+    function clampRect(x, y, w, h, W, H) {
+      const x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y));
+      const x1 = Math.min(W, Math.ceil(x + w)), y1 = Math.min(H, Math.ceil(y + h));
+      return new cv.Rect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
     }
 
-    function runOmrPipeline(fromAutoAnchor = false) {
-      if (!opencvReady || typeof cv === "undefined") return showStatus(camStatus, "Aguarde o OpenCV.js carregar.", true);
+    function findAnchorCandidates(gray, longSide, variant) {
+      const blur = new cv.Mat(), thresh = new cv.Mat(), morphed = new cv.Mat();
+      const kernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
+      const contours = new cv.MatVector(), hierarchy = new cv.Mat();
+      const out = [];
+      try {
+        cv.GaussianBlur(gray, blur, new cv.Size(3, 3), 0);
+        if (variant.mode === "otsu") cv.threshold(blur, thresh, 0, 255, cv.THRESH_BINARY_INV | cv.THRESH_OTSU);
+        else cv.adaptiveThreshold(blur, thresh, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, oddInt(Math.max(21, longSide * 0.035)), variant.C);
+        cv.morphologyEx(thresh, morphed, cv.MORPH_CLOSE, kernel);
+        cv.findContours(morphed, contours, hierarchy, cv.RETR_CCOMP, cv.CHAIN_APPROX_SIMPLE);
+
+        const minSide = Math.max(3, longSide * 0.0035), maxSide = longSide * 0.045;
+        for (let i = 0; i < contours.size(); i++) {
+          const cnt = contours.get(i);
+          try {
+            if (hierarchy.data32S[i * 4 + 3] !== -1) continue; // ignora "buracos" (QR, contornos de bolhas)
+            const area = cv.contourArea(cnt);
+            if (area < minSide * minSide * 0.6 || area > maxSide * maxSide) continue;
+            const rect = cv.boundingRect(cnt);
+            const ratio = rect.width / rect.height;
+            if (ratio < 0.55 || ratio > 1.8) continue;
+
+            const rr = cv.minAreaRect(cnt);
+            const rw = rr.size.width, rh = rr.size.height;
+            if (rw <= 0 || rh <= 0) continue;
+            if (Math.min(rw, rh) / Math.max(rw, rh) < 0.6) continue;
+            if (area / (rw * rh) < 0.84) continue; // círculo ≈ 0.785 → bolhas ficam de fora
+
+            const hull = new cv.Mat();
+            cv.convexHull(cnt, hull, false, true);
+            const hullArea = cv.contourArea(hull);
+            hull.delete();
+            if (hullArea > 0 && area / hullArea < 0.9) continue;
+
+            // contraste relativo: miolo bem mais escuro que a vizinhança
+            const inner = gray.roi(clampRect(rect.x + rect.width * 0.25, rect.y + rect.height * 0.25, rect.width * 0.5, rect.height * 0.5, gray.cols, gray.rows));
+            const outer = gray.roi(clampRect(rect.x - rect.width, rect.y - rect.height, rect.width * 3, rect.height * 3, gray.cols, gray.rows));
+            const innerMean = cv.mean(inner)[0], outerMean = cv.mean(outer)[0];
+            inner.delete(); outer.delete();
+            if (innerMean > 150 || innerMean > outerMean * 0.62) continue;
+
+            // anel limpo em volta: descarta o miolo do QR e marcas coladas em texto
+            const e1 = clampRect(rect.x - rect.width * 0.35, rect.y - rect.height * 0.35, rect.width * 1.7, rect.height * 1.7, morphed.cols, morphed.rows);
+            const e2 = clampRect(rect.x - rect.width * 0.8, rect.y - rect.height * 0.8, rect.width * 2.6, rect.height * 2.6, morphed.cols, morphed.rows);
+            const m1 = morphed.roi(e1), m2 = morphed.roi(e2);
+            const n1 = cv.countNonZero(m1), n2 = cv.countNonZero(m2);
+            m1.delete(); m2.delete();
+            const ringArea = e2.width * e2.height - e1.width * e1.height;
+            if (ringArea > 0 && (n2 - n1) / ringArea >= 0.22) continue;
+
+            out.push({ cx: rect.x + rect.width / 2, cy: rect.y + rect.height / 2, area, side: Math.sqrt(area), contrast: 1 - innerMean / Math.max(outerMean, 1) });
+          } finally { cnt.delete(); }
+        }
+      } finally {
+        blur.delete(); thresh.delete(); morphed.delete(); kernel.delete(); contours.delete(); hierarchy.delete();
+      }
+      return out;
+    }
+
+    // Mantém só o maior grupo de candidatos com tamanho parecido (âncoras têm todas o mesmo tamanho)
+    function pickConsistentSize(cands) {
+      if (cands.length < 4) return cands;
+      const s = [...cands].sort((a, b) => a.side - b.side);
+      let best = [];
+      for (let i = 0; i < s.length; i++) {
+        let k = i;
+        while (k + 1 < s.length && s[k + 1].side <= s[i].side * 1.3) k++;
+        if (k - i + 1 > best.length) best = s.slice(i, k + 1);
+      }
+      return best;
+    }
+
+    function pickCorners(pool) {
+      let tl = pool[0], tr = pool[0], bl = pool[0], br = pool[0];
+      for (const p of pool) {
+        if (p.cx + p.cy < tl.cx + tl.cy) tl = p;
+        if (p.cx + p.cy > br.cx + br.cy) br = p;
+        if (p.cx - p.cy > tr.cx - tr.cy) tr = p;
+        if (p.cx - p.cy < bl.cx - bl.cy) bl = p;
+      }
+      return [tl, tr, bl, br];
+    }
+
+    function evaluateQuad(pool, W, H, diag) {
+      if (pool.length < 4) return null;
+      const q = pickCorners(pool);
+      const [tl, tr, bl, br] = q;
+      if (new Set(q).size < 4) return null;
+      const w = (ptDist(tl, tr) + ptDist(bl, br)) / 2, h = (ptDist(tl, bl) + ptDist(tr, br)) / 2;
+      if (Math.hypot(w, h) < 0.30 * Math.hypot(W, H)) return null;           // cartão pequeno demais no quadro
+      const sides = pool.map((p) => p.side).sort((a, b) => a - b);
+      const rel = sides[Math.floor(sides.length / 2)] / Math.max(w, h);
+      if (rel < 0.009 || rel > 0.042) return null;                            // âncora com tamanho incompatível (ex.: marcas do QR)
+      const ar = h / w;
+      if (ar > 1.25) { diag.rotated = true; return null; }                    // cartão deitado: cabeçalho não está para cima
+      if (ar < 0.25) return null;
+      const rt = ptDist(tl, tr) / ptDist(bl, br), rl = ptDist(tl, bl) / ptDist(tr, br);
+      if (rt < 0.5 || rt > 2 || rl < 0.5 || rl > 2) return null;
+      const c1 = crossPts(tl, tr, br), c2 = crossPts(tr, br, bl), c3 = crossPts(br, bl, tl), c4 = crossPts(bl, tl, tr);
+      if (!((c1 > 0 && c2 > 0 && c3 > 0 && c4 > 0) || (c1 < 0 && c2 < 0 && c3 < 0 && c4 < 0))) return null;
+      return { corners: q, all: pool, ar };
+    }
+
+    // Se houver ruído nos extremos, tenta descartar até 2 cantos suspeitos
+    function bestQuad(pool, W, H, diag, depth = 2) {
+      const r0 = evaluateQuad(pool, W, H, diag);
+      if (r0) return r0;
+      if (depth === 0 || pool.length <= 4) return null;
+      let best = null;
+      for (const bad of new Set(pickCorners(pool))) {
+        const r = bestQuad(pool.filter((p) => p !== bad), W, H, diag, depth - 1);
+        if (r && (!best || r.all.length > best.all.length)) best = r;
+      }
+      return best;
+    }
+
+    function detectAnchorsAndCorners(srcMat, opts = {}) {
+      const diag = { count: 0, points: [], rotated: false };
+      lastAnchorDiag = diag;
+      const k = Math.min(1, (opts.longSide || 1400) / Math.max(srcMat.cols, srcMat.rows));
+      const gray = new cv.Mat(), small = new cv.Mat();
+      let best = null;
+      try {
+        cv.cvtColor(srcMat, gray, cv.COLOR_RGBA2GRAY);
+        if (k < 1) cv.resize(gray, small, new cv.Size(Math.round(srcMat.cols * k), Math.round(srcMat.rows * k)), 0, 0, cv.INTER_AREA);
+        else gray.copyTo(small);
+        const W = small.cols, H = small.rows, longSide = Math.max(W, H);
+        const variants = opts.fast
+          ? [{ mode: "adaptive", C: 10 }, { mode: "adaptive", C: 5 }]
+          : [{ mode: "adaptive", C: 10 }, { mode: "adaptive", C: 6 }, { mode: "otsu" }];
+        for (const v of variants) {
+          const pool = pickConsistentSize(findAnchorCandidates(small, longSide, v));
+          if (pool.length > 80) continue; // ruído demais
+          if (pool.length > diag.points.length) diag.points = pool;
+          const res = bestQuad(pool, W, H, diag);
+          if (res && (!best || res.all.length > best.all.length)) best = res;
+          if (best && opts.fast) break;
+        }
+      } finally { gray.delete(); small.delete(); }
+
+      const inv = 1 / k;
+      const back = (p) => ({ cx: p.cx * inv, cy: p.cy * inv, area: p.area * inv * inv, side: p.side * inv, contrast: p.contrast });
+      diag.points = diag.points.map(back);
+      if (!best) return null;
+      diag.rotated = false;
+      diag.count = best.all.length;
+      return { corners: best.corners.map(back), all: best.all.map(back), aspect: best.ar };
+    }
+
+    // ==================== RASTREIO AO VIVO ====================
+    function startLiveAnchorTracking() {
+      stopLiveAnchorTracking();
+      const overlay = document.getElementById("liveOverlayCanvas");
+      const ctx = overlay.getContext("2d");
+      const work = document.createElement("canvas");
+      const wctx = work.getContext("2d", { willReadFrequently: true });
+      const lum = document.createElement("canvas"); lum.width = 24; lum.height = 24;
+      const lctx = lum.getContext("2d", { willReadFrequently: true });
+      let busy = false, prevRaw = null, dark = false;
+
+      setScanUi("search", "Procurando âncoras…", "Enquadre a folha inteira, com os 4 cantos da área de respostas visíveis.");
+
+      const ring = (x, y, r, color, lw, fill) => {
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        ctx.lineWidth = lw; ctx.strokeStyle = color; ctx.stroke();
+      };
+
+      liveDetectTimer = setInterval(() => {
+        if (busy || !camStream || !opencvReady || !cameraVideo.videoWidth) return;
+        busy = true;
+        let src = null;
+        try {
+          const vw = cameraVideo.videoWidth, vh = cameraVideo.videoHeight;
+          const k = Math.min(1, 960 / Math.max(vw, vh));
+          work.width = Math.round(vw * k); work.height = Math.round(vh * k);
+          wctx.drawImage(cameraVideo, 0, 0, work.width, work.height);
+
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          const ow = Math.round((overlay.clientWidth || work.width) * dpr), oh = Math.round(ow * work.height / work.width);
+          if (overlay.width !== ow || overlay.height !== oh) { overlay.width = ow; overlay.height = oh; }
+          ctx.clearRect(0, 0, ow, oh);
+          const sx = ow / work.width, sy = oh / work.height;
+
+          if ((liveFrameNo++ % 8) === 0) {
+            lctx.drawImage(cameraVideo, 0, 0, 24, 24);
+            const d = lctx.getImageData(0, 0, 24, 24).data;
+            let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+            dark = s / (d.length / 4) < 70;
+          }
+
+          src = cv.imread(work);
+          const res = detectAnchorsAndCorners(src, { longSide: 960, fast: true });
+
+          if (!res) {
+            liveMisses++;
+            if (liveMisses > 2) { stableFrames = 0; smoothedCorners = null; prevRaw = null; }
+            if (liveMisses > 8) requireRelease = false;
+            const d = lastAnchorDiag, n = d.points.length;
+            for (const p of d.points) ring(p.cx * sx, p.cy * sy, Math.max(7 * dpr, p.side * sx * 1.1), "#fbbf24", 2 * dpr);
+            if (d.rotated) setScanUi("rotated", "Cartão girado", "Gire o cartão: cabeçalho (nome e QR) para cima.", 0, n);
+            else if (n > 0) setScanUi("partial", "Quase lá…", `${n} âncora${n === 1 ? "" : "s"} vista${n === 1 ? "" : "s"}. Mostre os 4 cantos e chegue um pouco mais perto.`, 0, n);
+            else setScanUi("search", "Procurando âncoras…", dark ? "Pouca luz: acenda a luz ou ative a lanterna." : "Enquadre a folha inteira; evite sombras e reflexos.");
+            return;
+          }
+
+          liveMisses = 0;
+          const raw = res.corners.map((p) => ({ x: p.cx * sx, y: p.cy * sy }));
+          const move = prevRaw ? Math.max(...raw.map((p, i) => Math.hypot(p.x - prevRaw[i].x, p.y - prevRaw[i].y))) / ow : 1;
+          prevRaw = raw;
+          smoothedCorners = smoothedCorners ? raw.map((p, i) => ({ x: smoothedCorners[i].x * 0.55 + p.x * 0.45, y: smoothedCorners[i].y * 0.55 + p.y * 0.45 })) : raw;
+          if (move < 0.015) stableFrames++;
+          else if (move > 0.03) stableFrames = 0;
+          else stableFrames = Math.max(0, stableFrames - 1);
+
+          const [tl, tr, bl, br] = smoothedCorners;
+          ctx.save();
+          ctx.lineJoin = "round";
+          ctx.beginPath(); ctx.moveTo(tl.x, tl.y); ctx.lineTo(tr.x, tr.y); ctx.lineTo(br.x, br.y); ctx.lineTo(bl.x, bl.y); ctx.closePath();
+          ctx.fillStyle = "rgba(52,211,153,.14)"; ctx.fill();
+          ctx.lineWidth = 3 * dpr; ctx.strokeStyle = "#34d399"; ctx.shadowColor = "#34d399"; ctx.shadowBlur = 12 * dpr; ctx.stroke();
+          ctx.restore();
+          for (const p of res.all) ring(p.cx * sx, p.cy * sy, Math.max(6 * dpr, p.side * sx * 0.9), "#ecfdf5", 2 * dpr, "rgba(16,185,129,.55)");
+
+          const prog = Math.min(1, stableFrames / STABLE_NEEDED);
+          const autoOn = chkAutoCapture.checked;
+          let pill = "Cartão detectado", hint;
+          if (!autoOn) hint = "Alinhado! Toque em “Capturar e Ler”.";
+          else if (requireRelease) { pill = "Cartão lido ✓"; hint = "Leitura feita. Retire o cartão para ler o próximo."; }
+          else if (prog < 1) hint = "Mantenha firme… a leitura é automática.";
+          else { pill = "Capturando…"; hint = "Lendo o cartão…"; }
+          setScanUi("found", pill, hint, requireRelease ? 1 : prog, res.all.length);
+
+          if (autoOn && !requireRelease && stableFrames >= STABLE_NEEDED && !btnCapture.disabled && Date.now() >= autoCooldownUntil) {
+            stableFrames = 0;
+            stopLiveAnchorTracking();
+            flashScanner();
+            captureAndProcess(true);
+          }
+        } catch (err) {
+          console.warn("Falha na detecção ao vivo:", err);
+        } finally {
+          if (src) src.delete();
+          busy = false;
+        }
+      }, 150);
+    }
+
+    function captureAndProcess(isAuto = false) {
+      if (!cameraVideo.videoWidth) return;
+      requireRelease = true;
+      setScanUi("found", "Capturado ✓", "Leitura feita. Retire o cartão para ler o próximo.", 1);
+      capturedCanvas.width = cameraVideo.videoWidth; capturedCanvas.height = cameraVideo.videoHeight;
+      capturedCanvas.getContext("2d").drawImage(cameraVideo, 0, 0);
+      capturedCanvas.style.display = "block";
+      btnRotatePhoto.disabled = false; btnRunOmr.disabled = false;
+
+      const qrPreview = decodeQrFromCanvas(capturedCanvas);
+      if (isAuto && !canAutoRegister(qrPreview)) {
+        if (camStream && chkAutoCapture.checked) resumeTrackTimer = setTimeout(startLiveAnchorTracking, 1200);
+        return;
+      }
+      runOmrPipeline(isAuto);
+      if (isAuto && camStream && chkAutoCapture.checked) resumeTrackTimer = setTimeout(startLiveAnchorTracking, 2500);
+    }
+
+    btnStartCam.addEventListener("click", async () => {
+      if (!navigator.mediaDevices?.getUserMedia) return showStatus(camStatus, "Câmera indisponível (use HTTPS ou localhost).", true);
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+          audio: false
+        });
+        cameraVideo.srcObject = camStream; btnStartCam.disabled = true; btnStopCam.disabled = false; btnCapture.disabled = false;
+        const track = camStream.getVideoTracks()[0];
+        const caps = track.getCapabilities?.() || {};
+        if (caps.torch) btnTorch.style.display = "inline-flex";
+        // foco/exposição contínuos deixam as âncoras nítidas
+        try {
+          const adv = [];
+          if (caps.focusMode?.includes("continuous")) adv.push({ focusMode: "continuous" });
+          if (caps.exposureMode?.includes("continuous")) adv.push({ exposureMode: "continuous" });
+          if (adv.length) await track.applyConstraints({ advanced: adv });
+        } catch (_) {}
+        requireRelease = false;
+        try { await cameraVideo.play(); } catch (_) {}
+        syncScannerAspect();
+        startLiveAnchorTracking();
+        showStatus(camStatus, "Câmera ativa! Enquadre o cartão até os pontos verdes aparecerem nos 4 cantos.");
+      } catch (err) { showStatus(camStatus, "Erro ao abrir câmera: " + err.message, true); }
+    });
+
+    btnStopCam.addEventListener("click", () => { stopCamera(); showStatus(camStatus, "Câmera fechada."); });
+
+    btnTorch.addEventListener("click", async () => {
+      if (!camStream) return;
+      try { torchOn = !torchOn; await camStream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: torchOn }] }); btnTorch.textContent = torchOn ? "Lanterna: ON" : "Lanterna"; }
+      catch (_) { showStatus(camStatus, "Lanterna não suportada.", true); }
+    });
+
+    btnCapture.addEventListener("click", () => {
+      stopLiveAnchorTracking(); flashScanner(); captureAndProcess(false);
+      if (camStream) resumeTrackTimer = setTimeout(startLiveAnchorTracking, 1500);
+    });
+
+    document.getElementById("uploadPhotoInput").addEventListener("change", (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const img = new Image();
+      img.onload = () => {
+        capturedCanvas.width = img.width; capturedCanvas.height = img.height;
+        capturedCanvas.getContext("2d").drawImage(img, 0, 0);
+        capturedCanvas.style.display = "block";
+        btnRotatePhoto.disabled = false; btnRunOmr.disabled = false;
+        runOmrPipeline(false);
+      };
+      img.src = URL.createObjectURL(file);
+    });
+
+    function rotateCapturedCanvas90() {
+      if (!capturedCanvas.width || !capturedCanvas.height) return;
+      const tmp = document.createElement("canvas");
+      tmp.width = capturedCanvas.height; tmp.height = capturedCanvas.width;
+      const ctx = tmp.getContext("2d");
+      ctx.translate(tmp.width / 2, tmp.height / 2); ctx.rotate(Math.PI / 2);
+      ctx.drawImage(capturedCanvas, -capturedCanvas.width / 2, -capturedCanvas.height / 2);
+      capturedCanvas.width = tmp.width; capturedCanvas.height = tmp.height;
+      capturedCanvas.getContext("2d").drawImage(tmp, 0, 0);
+      runOmrPipeline(false);
+    }
+
+    btnRotatePhoto.addEventListener("click", rotateCapturedCanvas90);
+    btnRunOmr.addEventListener("click", () => runOmrPipeline(false));
+
+    function parseQrPayload(rawText) {
+      if (!rawText) return null;
+      const parts = rawText.split("|");
+      if (parts.length < 4) return null;
+      return { examId: parts[0].toUpperCase(), studentNum: parseInt(parts[1], 10) || null, qCount: parseInt(parts[2], 10) || 30, altCount: parseInt(parts[3], 10) || 5 };
+    }
+
+    function decodeQrFromCanvas(canvas) {
+      if (!window.jsQR || !canvas.width || !canvas.height) return null;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      const fullData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const parsedFull = parseQrPayload(jsQR(fullData.data, fullData.width, fullData.height, { inversionAttempts: "attemptBoth" })?.data);
+      if (parsedFull) return parsedFull;
+
+      const cropW = Math.floor(canvas.width * 0.45), cropH = Math.floor(canvas.height * 0.35);
+      const tmp = document.createElement("canvas");
+      tmp.width = 640; tmp.height = Math.max(240, Math.round((cropH / cropW) * 640));
+      const tctx = tmp.getContext("2d", { willReadFrequently: true });
+      tctx.drawImage(canvas, Math.max(0, canvas.width - cropW), 0, cropW, cropH, 0, 0, tmp.width, tmp.height);
+      const cropData = tctx.getImageData(0, 0, tmp.width, tmp.height);
+      return parseQrPayload(jsQR(cropData.data, cropData.width, cropData.height, { inversionAttempts: "attemptBoth" })?.data);
+    }
+
+    function detectBubblesByContours(grayMat, qCount, altCount) {
+      const blur = new cv.Mat(), thresh = new cv.Mat(), contours = new cv.MatVector(), hierarchy = new cv.Mat();
+      cv.GaussianBlur(grayMat, blur, new cv.Size(5, 5), 0);
+      cv.adaptiveThreshold(blur, thresh, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 25, 8);
+      cv.findContours(thresh, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
+
+      const bubbles = [];
+      const minSide = Math.max(8, Math.min(grayMat.cols, grayMat.rows) * 0.011);
+      const maxSide = Math.min(grayMat.cols, grayMat.rows) * 0.055;
+
+      for (let i = 0; i < contours.size(); i++) {
+        const cnt = contours.get(i);
+        const area = cv.contourArea(cnt);
+        const rect = cv.boundingRect(cnt);
+        if (rect.width < minSide || rect.width > maxSide || rect.height < minSide || rect.height > maxSide) continue;
+        const aspect = rect.width / rect.height;
+        if (aspect < 0.72 || aspect > 1.38) continue;
+        const perim = cv.arcLength(cnt, true);
+        const circularity = perim > 0 ? (4 * Math.PI * area) / (perim * perim) : 0;
+        if (circularity < 0.58) continue;
+
+        const cx = rect.x + rect.width / 2;
+        const cy = rect.y + rect.height / 2;
+        const r = Math.max(4, Math.min(rect.width, rect.height) * 0.45);
+        if (bubbles.some((b) => Math.hypot(b.cx - cx, b.cy - cy) < r * 0.8)) continue;
+
+        const x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r));
+        const x1 = Math.min(grayMat.cols - 1, Math.ceil(cx + r)), y1 = Math.min(grayMat.rows - 1, Math.ceil(cy + r));
+        let innerDark = 0, innerTotal = 0;
+        const data = grayMat.data;
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) {
+            const d = Math.hypot(x - cx, y - cy);
+            if (d <= r * 0.65) { innerTotal++; if (data[y * grayMat.cols + x] < 140) innerDark++; }
+          }
+        }
+        const innerRatio = innerTotal ? innerDark / innerTotal : 0;
+        bubbles.push({ cx, cy, r, innerRatio });
+      }
+      blur.delete(); thresh.delete(); contours.delete(); hierarchy.delete();
+      if (bubbles.length < qCount * Math.min(3, altCount)) return null;
+
+      bubbles.sort((a, b) => a.cy - b.cy);
+      const rowTol = Math.max(10, (bubbles[0]?.r || 12) * 1.1);
+      const rows = [];
+      for (const b of bubbles) {
+        const lastRow = rows[rows.length - 1];
+        if (lastRow && Math.abs(lastRow.meanY - b.cy) <= rowTol) {
+          lastRow.items.push(b);
+          lastRow.meanY = lastRow.items.reduce((s, it) => s + it.cy, 0) / lastRow.items.length;
+        } else {
+          rows.push({ meanY: b.cy, items: [b] });
+        }
+      }
+
+      const questionRows = [];
+      for (const row of rows) {
+        row.items.sort((a, b) => a.cx - b.cx);
+        if (row.items.length >= altCount) {
+          let chunk = [row.items[0]];
+          for (let i = 1; i < row.items.length; i++) {
+            const gap = row.items[i].cx - row.items[i - 1].cx;
+            const medGap = Math.max(16, row.items[0].r * 3.2);
+            if (gap > medGap * 2.1 && chunk.length >= altCount) {
+              questionRows.push({ meanY: row.meanY, items: chunk.slice(0, altCount) });
+              chunk = [row.items[i]];
+            } else {
+              chunk.push(row.items[i]);
+            }
+          }
+          if (chunk.length >= altCount) questionRows.push({ meanY: row.meanY, items: chunk.slice(0, altCount) });
+        }
+      }
+      if (questionRows.length < qCount) return null;
+
+      const xCoords = questionRows.map((r) => r.items[0].cx);
+      const minX = Math.min(...xCoords), maxX = Math.max(...xCoords);
+      const colSpan = Math.max(1, (maxX - minX) / Math.max(1, Math.ceil(questionRows.length / Math.ceil(qCount / 2))));
+      questionRows.forEach((r) => { r.colBucket = Math.floor((r.items[0].cx - minX) / Math.max(90, colSpan)); });
+      questionRows.sort((a, b) => (a.colBucket - b.colBucket) || (a.meanY - b.meanY));
+      return questionRows.slice(0, qCount);
+    }
+
+    // Fallback por grelha calibrada quando contornos não atingem qCount
+    function sampleGridFallback(grayMat, qCount, altCount, lastExam) {
+      const cols = lastExam?.colsSetting && lastExam.colsSetting !== "auto"
+        ? parseInt(lastExam.colsSetting, 10)
+        : (qCount <= 20 ? 1 : (qCount <= 40 ? 2 : (qCount <= 60 ? 3 : 4)));
+      const entries = buildQuestionEntries(qCount, !!lastExam?.useSubjects, lastExam?.subjects || subjects);
+      const rowsPerCol = Math.ceil(entries.length / cols);
+
+      const gridLeft = 80, gridRight = grayMat.cols - 80;
+      const gridTop = 120, gridBottom = grayMat.rows - 140;
+      const colWidth = (gridRight - gridLeft) / cols;
+      const rowHeight = (gridBottom - gridTop) / Math.max(1, rowsPerCol);
+      const r = Math.max(6, Math.min(14, rowHeight * 0.34));
+      const data = grayMat.data;
+
+      const qMap = new Map();
+      for (let idx = 0; idx < entries.length; idx++) {
+        const entry = entries[idx];
+        if (entry.type !== "question") continue;
+        const colIdx = Math.floor(idx / rowsPerCol);
+        const rowIdx = idx % rowsPerCol;
+        const y = gridTop + (rowIdx + 0.5) * rowHeight;
+        const startX = gridLeft + colIdx * colWidth + colWidth * 0.28;
+        const spanX = colWidth * 0.62;
+        const stepX = altCount > 1 ? spanX / (altCount - 1) : 0;
+
+        const items = [];
+        for (let a = 0; a < altCount; a++) {
+          const cx = startX + a * stepX;
+          const x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(y - r));
+          const x1 = Math.min(grayMat.cols - 1, Math.ceil(cx + r)), y1 = Math.min(grayMat.rows - 1, Math.ceil(y + r));
+          let dark = 0, total = 0;
+          for (let py = y0; py <= y1; py++) {
+            for (let px = x0; px <= x1; px++) {
+              if (Math.hypot(px - cx, py - y) <= r * 0.72) {
+                total++;
+                if (data[py * grayMat.cols + px] < 145) dark++;
+              }
+            }
+          }
+          items.push({ cx, cy: y, r, innerRatio: total ? dark / total : 0 });
+        }
+        qMap.set(entry.qNum, { meanY: y, items });
+      }
+
+      const rows = [];
+      for (let q = 1; q <= qCount; q++) {
+        rows.push(qMap.get(q) || { meanY: 0, items: Array.from({ length: altCount }, () => ({ cx: 0, cy: 0, r: 8, innerRatio: 0 })) });
+      }
+      return rows;
+    }
+
+    function runOmrPipeline(isAuto = false) {
+      const qrInfo = decodeQrFromCanvas(capturedCanvas);
       const savedKeys = loadSavedKeysMap();
-      const examId = lockedStudent?.examId || document.getElementById("omrExamSelect").value || "PRV-001";
-      const keyRec = savedKeys[examId] || null;
+      const selectedId = (qrInfo?.examId && savedKeys[qrInfo.examId]) ? qrInfo.examId : document.getElementById("omrExamSelect").value;
+      const keyRec = savedKeys[selectedId] || null;
       const lastExam = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null");
-      const qCount = keyRec?.qCount || lockedStudent?.qCount || lastExam?.qCount || 30;
-      const altCount = keyRec?.altCount || lockedStudent?.altCount || lastExam?.altCount || 5;
+
+      const qCount = keyRec?.qCount || qrInfo?.qCount || lastExam?.qCount || 30;
+      const altCount = keyRec?.altCount || qrInfo?.altCount || lastExam?.altCount || 5;
       const letters = ["A", "B", "C", "D", "E"].slice(0, altCount);
 
+      const targetW = 1000, targetH = 1414;
+      warpedCanvas.width = targetW; warpedCanvas.height = targetH;
       warpedCanvas.style.display = "block";
-      const warpedOk = applyPerspectiveWarp(capturedCanvas, warpedCanvas);
-      const ctxOut = warpedCanvas.getContext("2d");
 
-      const src = cv.imread(warpedCanvas), gray = new cv.Mat();
-      cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-      const offX = (parseFloat(document.getElementById("gridOffsetX").value) || 0) / 100;
-      const offY = (parseFloat(document.getElementById("gridOffsetY").value) || 0) / 100;
-      const rows = sampleGridByBounds(gray, qCount, altCount, lastExam, offX, offY);
-      src.delete(); gray.delete();
+      if (!opencvReady || typeof cv === "undefined") {
+        return showStatus(camStatus, "Aguarde o OpenCV.js terminar de carregar.", true);
+      }
 
-      const thrPct = (parseInt(document.getElementById("omrThreshold").value, 10) || 40) / 100;
-      const deltaThr = Math.max(0.08, thrPct * 0.30);
+      const src = cv.imread(capturedCanvas);
+      const dst = new cv.Mat();
+      const anchorRes = detectAnchorsAndCorners(src);
+      let modeLabel = "Redimensionado";
+
+      if (anchorRes) {
+        modeLabel = `${anchorRes.all.length} âncoras`;
+        const [tl, tr, bl, br] = anchorRes.corners;
+        const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [tl.cx, tl.cy, tr.cx, tr.cy, bl.cx, bl.cy, br.cx, br.cy]);
+        const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [40, 40, targetW - 40, 40, 40, targetH - 40, targetW - 40, targetH - 40]);
+        const M = cv.getPerspectiveTransform(srcTri, dstTri);
+        cv.warpPerspective(src, dst, M, new cv.Size(targetW, targetH));
+        srcTri.delete(); dstTri.delete(); M.delete();
+      } else {
+        cv.resize(src, dst, new cv.Size(targetW, targetH));
+      }
+      cv.imshow(warpedCanvas, dst);
+
+      const gray = new cv.Mat();
+      cv.cvtColor(dst, gray, cv.COLOR_RGBA2GRAY);
+
+      const threshold = (parseInt(document.getElementById("omrThreshold").value, 10) || 42) / 100;
+      let detectedRows = detectBubblesByContours(gray, qCount, altCount);
+      if (detectedRows) {
+        modeLabel += " + contornos";
+      } else {
+        detectedRows = sampleGridFallback(gray, qCount, altCount, lastExam);
+        modeLabel += " + grelha fallback";
+      }
+
       const official = keyRec?.answers || {};
+      const ctxOut = warpedCanvas.getContext("2d");
       const details = [];
 
       for (let q = 1; q <= qCount; q++) {
-        const row = rows[q - 1], marked = [];
-        row.items.forEach((b, aIdx) => { if (b.delta >= deltaThr && b.raw >= 0.20) marked.push(letters[aIdx]); });
+        const row = detectedRows[q - 1];
+        const marked = [];
+        row.items.forEach((b, aIdx) => { if (b.innerRatio >= threshold) marked.push(letters[aIdx]); });
         const readAns = marked.length === 1 ? marked[0] : (marked.length > 1 ? "DUPLA" : "-");
         const expected = official[q] || null;
-        const cls = classifyAnswer(readAns, expected);
+        const { statusLabel, statusClass } = classifyAnswer(readAns, expected);
+
         row.items.forEach((b, aIdx) => {
           if (marked.includes(letters[aIdx])) {
             ctxOut.beginPath(); ctxOut.arc(b.cx, b.cy, b.r + 3, 0, Math.PI * 2);
-            ctxOut.lineWidth = 3; ctxOut.strokeStyle = cls.statusClass === "tag-ok" ? "#16a34a" : "#dc2626"; ctxOut.stroke();
+            ctxOut.lineWidth = 3; ctxOut.strokeStyle = statusClass === "tag-ok" ? "#16a34a" : "#dc2626"; ctxOut.stroke();
           }
         });
-        details.push({ q, readAns, expected: expected || "-", ...cls });
+        details.push({ q, readAns, expected: expected || "-", statusLabel, statusClass });
       }
 
-      playBeep("ok");
-      activeReading = { examId, studentNum: lockedStudent?.studentNum || null, qCount, altCount, details };
-      renderActiveReadingPreview(warpedOk ? "WarpPerspective 4 âncoras OK" : "Fallback sem warp (ajuste manual)");
+      playBeep(anchorRes ? "ok" : "warn");
+      activeReading = { examId: selectedId || "PRV-001", studentNum: qrInfo?.studentNum || null, qCount, altCount, details };
+      renderActiveReadingAndSyncTurma(isAuto, modeLabel);
+
+      src.delete(); dst.delete(); gray.delete();
     }
 
     function classifyAnswer(readAns, expected) {
@@ -793,71 +1683,149 @@
       if (readAns === "-" || readAns === "DUPLA") return { statusLabel: readAns === "DUPLA" ? "Dupla" : "Em branco", statusClass: "tag-warn" };
       return { statusLabel: "Incorreta", statusClass: "tag-err" };
     }
+
     function cycleQuestionAnswer(qNum) {
-      const letters = ["A", "B", "C", "D", "E"].slice(0, activeReading.altCount), cycle = ["-", ...letters, "DUPLA"];
-      const item = activeReading.details.find((d) => d.q === qNum); if (!item) return;
+      const letters = ["A", "B", "C", "D", "E"].slice(0, activeReading.altCount);
+      const cycle = ["-", ...letters, "DUPLA"];
+      const item = activeReading.details.find((d) => d.q === qNum);
+      if (!item) return;
       item.readAns = cycle[(cycle.indexOf(item.readAns) + 1) % cycle.length];
-      renderActiveReadingPreview("Editado manualmente");
+      renderActiveReadingAndSyncTurma(false, "Editado manualmente");
     }
 
-    function renderActiveReadingPreview(modeLabel = "") {
-      const official = loadSavedKeysMap()[activeReading.examId]?.answers || {};
-      let hits = 0, wrong = 0, blank = 0, graded = 0;
+    function renderActiveReadingAndSyncTurma(isAuto, modeLabel) {
+      const savedKeys = loadSavedKeysMap();
+      const official = savedKeys[activeReading.examId]?.answers || {};
+      let hits = 0, wrong = 0, blank = 0, gradedCount = 0;
+
       activeReading.details.forEach((d) => {
-        const exp = official[d.q] || null; d.expected = exp || "-"; Object.assign(d, classifyAnswer(d.readAns, exp));
-        if (exp && exp !== "*") { graded++; if (d.readAns === exp) hits++; else if (d.readAns === "-" || d.readAns === "DUPLA") blank++; else wrong++; }
+        const expected = official[d.q] || null;
+        d.expected = expected || "-";
+        const cls = classifyAnswer(d.readAns, expected);
+        d.statusLabel = cls.statusLabel; d.statusClass = cls.statusClass;
+        if (expected && expected !== "*") {
+          gradedCount++;
+          if (d.readAns === expected) hits++;
+          else if (d.readAns === "-" || d.readAns === "DUPLA") blank++;
+          else wrong++;
+        }
       });
-      const score = graded > 0 ? ((hits / graded) * 10).toFixed(2) : "-";
-      document.getElementById("kpiScore").textContent = score; document.getElementById("kpiHits").textContent = graded > 0 ? hits : "-";
-      document.getElementById("kpiWrong").textContent = graded > 0 ? wrong : "-"; document.getElementById("kpiBlank").textContent = graded > 0 ? blank : "-";
-      document.getElementById("omrMetaInfo").textContent = `Prova: ${activeReading.examId} | Aluno: ${activeReading.studentNum ? "Nº " + String(activeReading.studentNum).padStart(2, "0") : "Não identificado"} | ${modeLabel}`;
+
+      const score = gradedCount > 0 ? ((hits / gradedCount) * 10).toFixed(2) : "-";
+      document.getElementById("kpiScore").textContent = score;
+      document.getElementById("kpiHits").textContent = gradedCount > 0 ? hits : "-";
+      document.getElementById("kpiWrong").textContent = gradedCount > 0 ? wrong : "-";
+      document.getElementById("kpiBlank").textContent = gradedCount > 0 ? blank : "-";
+
+      document.getElementById("omrMetaInfo").textContent =
+        `Prova: ${activeReading.examId} | Aluno (QR): ${activeReading.studentNum ? "Nº " + String(activeReading.studentNum).padStart(2, "0") : "Não lido"} | Modo: ${modeLabel}`;
+
       document.getElementById("omrDetailsTbody").innerHTML = activeReading.details.map((d) =>
-        `<tr><td><strong>${String(d.q).padStart(2, "0")}</strong></td><td><button type="button" class="cycle-btn" onclick="cycleQuestionAnswer(${d.q})">${d.readAns}</button></td><td>${d.expected}</td><td class="${d.statusClass}">${d.statusLabel}</td></tr>`
+        `<tr>
+          <td><strong>${String(d.q).padStart(2, "0")}</strong></td>
+          <td><button type="button" class="cycle-btn" onclick="cycleQuestionAnswer(${d.q})">${d.readAns}</button></td>
+          <td>${d.expected}</td>
+          <td class="${d.statusClass}">${d.statusLabel}</td>
+        </tr>`
       ).join("");
       document.getElementById("omrResultCard").style.display = "block";
 
-      pendingResult = { examId: activeReading.examId, studentNum: activeReading.studentNum, score, hits, gradedCount: graded, hitsText: graded > 0 ? `${hits}/${graded}` : "-", details: activeReading.details, qCount: activeReading.qCount };
-      document.getElementById("pendingSummary").textContent = `Aluno Nº ${pendingResult.studentNum || "-"} (${findStudentName(pendingResult.studentNum)}) • Nota ${score} (${pendingResult.hitsText})`;
-      document.getElementById("saveConfirmBar").classList.add("show");
-      showStatus(camStatus, `${modeLabel} — Confirme na barra amarela para salvar na turma.`);
+      recordOmrResult({
+        examId: activeReading.examId, studentNum: activeReading.studentNum, score,
+        hits, gradedCount, details: activeReading.details, qCount: activeReading.qCount
+      });
+
+      const tagAuto = isAuto ? "Auto-registrado • " : "";
+      showStatus(camStatus, `${tagAuto}Leitura concluída (${modeLabel}).`);
     }
 
-    document.getElementById("btnConfirmSave").addEventListener("click", () => {
-      if (!pendingResult) return;
-      recordOmrResult(pendingResult);
-      pendingResult = null;
-      document.getElementById("saveConfirmBar").classList.remove("show");
-      showStatus(camStatus, "Resultado salvo na turma!");
-    });
-    document.getElementById("btnDiscardSave").addEventListener("click", () => {
-      pendingResult = null;
-      document.getElementById("saveConfirmBar").classList.remove("show");
-      showStatus(camStatus, "Leitura descartada. Alinhe as 4 âncoras para tentar novamente.");
-    });
+    // ==================== PASSO 5: TURMA & EXPORTAÇÃO ====================
+    function findStudentName(studentNum) {
+      if (!studentNum) return "Aluno não identificado";
+      const match = students.find((s) => Number(s.numero) === Number(studentNum));
+      return match ? match.nome : `Chamada ${String(studentNum).padStart(2, "0")}`;
+    }
 
-    function findStudentName(num) { if (!num) return "Aluno não identificado"; return students.find((s) => Number(s.numero) === Number(num))?.nome || `Chamada ${String(num).padStart(2, "0")}`; }
     function computeSubjectSummary(details, qCount) {
-      const m = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null"); if (!m?.useSubjects || m.qCount !== qCount) return "-";
-      let ptr = 1; const parts = [];
-      for (const s of m.subjects) { const cnt = Math.max(1, parseInt(s.count, 10) || 1), st = ptr, en = Math.min(qCount, ptr + cnt - 1); ptr = en + 1; const sl = details.filter((d) => d.q >= st && d.q <= en && d.expected !== "*"); parts.push(`${s.name}: ${sl.filter((d) => d.statusLabel === "Correta").length}/${sl.length || 1}`); }
-      return parts.join(" | ");
+      const lastExam = JSON.parse(localStorage.getItem(STORAGE_LAST_EXAM) || "null");
+      if (!lastExam?.useSubjects || !Array.isArray(lastExam.subjects) || lastExam.qCount !== qCount) return "-";
+      let ptr = 1;
+      const parts = [];
+      for (const subj of lastExam.subjects) {
+        const cnt = Math.max(1, parseInt(subj.count, 10) || 1);
+        const startQ = ptr, endQ = Math.min(qCount, ptr + cnt - 1);
+        ptr = endQ + 1;
+        if (startQ > qCount) break;
+        const slice = details.filter((d) => d.q >= startQ && d.q <= endQ && d.expected !== "*");
+        const hits = slice.filter((d) => d.statusLabel === "Correta").length;
+        parts.push(`${subj.name}: ${hits}/${slice.length || 1}`);
+      }
+      return parts.join(" | ") || "-";
     }
-    function recordOmrResult({ examId, studentNum, score, hits, gradedCount, details, qCount }) {
-      const rec = { examId, studentNum: studentNum || "", studentName: findStudentName(studentNum), score, hitsText: gradedCount > 0 ? `${hits}/${gradedCount}` : "-", subjectSummary: computeSubjectSummary(details, qCount), updatedAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) };
-      const idx = classResults.findIndex((r) => r.examId === rec.examId && String(r.studentNum) === String(rec.studentNum) && rec.studentNum !== "");
-      if (idx >= 0) classResults[idx] = rec; else classResults.push(rec);
-      localStorage.setItem(STORAGE_RESULTS, JSON.stringify(classResults)); renderClassResults();
-    }
-    function renderClassResults() {
-      const tb = document.getElementById("classResultsTbody");
-      tb.innerHTML = classResults.length ? classResults.map((r, i) => `<tr><td>${r.studentNum || "-"}</td><td>${r.studentName}</td><td>${r.examId}</td><td><strong>${r.score}</strong></td><td>${r.hitsText}</td><td>${r.subjectSummary}</td><td>${r.updatedAt}</td><td><button type="button" class="btn btn-danger" onclick="removeClassResult(${i})">X</button></td></tr>`).join("") : `<tr><td colspan="8" class="hint">Sem leituras salvas.</td></tr>`;
-    }
-    function removeClassResult(i) { classResults.splice(i, 1); localStorage.setItem(STORAGE_RESULTS, JSON.stringify(classResults)); renderClassResults(); }
-    document.getElementById("btnClearClassResults").addEventListener("click", () => { classResults = []; localStorage.removeItem(STORAGE_RESULTS); renderClassResults(); });
-    document.getElementById("btnExportClassXlsx").addEventListener("click", () => { const ws = XLSX.utils.json_to_sheet(classResults); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Resultados"); XLSX.writeFile(wb, "resultados_turma.xlsx"); });
-    document.getElementById("btnExportClassCsv").addEventListener("click", () => { const lines = ["Numero;Aluno;Prova;Nota;Acertos;Disciplinas;Hora", ...classResults.map((r) => [r.studentNum, r.studentName, r.examId, r.score, r.hitsText, r.subjectSummary, r.updatedAt].join(";"))]; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" })); a.download = "resultados_turma.csv"; a.click(); });
 
-    renderSubjects(); renderSavedKeysChips(); renderAnswerKeyEditor(); refreshOmrExamSelect(); renderClassResults(); updateStageUI();
+    function recordOmrResult({ examId, studentNum, score, hits, gradedCount, details, qCount }) {
+      const record = {
+        examId: examId || "PRV-001", studentNum: studentNum || "",
+        studentName: findStudentName(studentNum), score,
+        hitsText: gradedCount > 0 ? `${hits}/${gradedCount}` : "-",
+        subjectSummary: computeSubjectSummary(details, qCount),
+        updatedAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+      };
+      const idx = classResults.findIndex((r) => r.examId === record.examId && String(r.studentNum) === String(record.studentNum) && record.studentNum !== "");
+      if (idx >= 0) classResults[idx] = record; else classResults.push(record);
+      classResults.sort((a, b) => (Number(a.studentNum) || 999) - (Number(b.studentNum) || 999));
+      localStorage.setItem(STORAGE_RESULTS, JSON.stringify(classResults));
+      renderClassResults();
+    }
+
+    function renderClassResults() {
+      const tbody = document.getElementById("classResultsTbody");
+      if (!tbody) return;
+      if (!classResults.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="hint">Nenhuma leitura registrada ainda.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = classResults.map((r, i) => `
+        <tr>
+          <td><strong>${r.studentNum ? String(r.studentNum).padStart(2, "0") : "-"}</strong></td>
+          <td>${r.studentName}</td><td>${r.examId}</td><td><strong>${r.score}</strong></td>
+          <td>${r.hitsText}</td><td>${r.subjectSummary}</td><td>${r.updatedAt}</td>
+          <td><button type="button" class="btn btn-danger" style="padding:5px 9px;font-size:0.78rem;" onclick="removeClassResult(${i})">Remover</button></td>
+        </tr>
+      `).join("");
+    }
+
+    function removeClassResult(index) {
+      classResults.splice(index, 1);
+      localStorage.setItem(STORAGE_RESULTS, JSON.stringify(classResults));
+      renderClassResults();
+    }
+
+    document.getElementById("btnClearClassResults").addEventListener("click", () => {
+      classResults = []; localStorage.removeItem(STORAGE_RESULTS); renderClassResults();
+    });
+
+    document.getElementById("btnExportClassXlsx").addEventListener("click", () => {
+      if (!classResults.length) return;
+      const rows = classResults.map((r) => ({ Numero: r.studentNum, Aluno: r.studentName, Prova: r.examId, Nota: r.score, Acertos: r.hitsText, Disciplinas: r.subjectSummary, Hora: r.updatedAt }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Resultados"); XLSX.writeFile(wb, "resultados_turma.xlsx");
+    });
+
+    document.getElementById("btnExportClassCsv").addEventListener("click", () => {
+      if (!classResults.length) return;
+      const header = ["Numero", "Aluno", "Prova", "Nota", "Acertos", "Disciplinas", "Hora"];
+      const lines = [header.join(";"), ...classResults.map((r) => [r.studentNum, r.studentName, r.examId, r.score, r.hitsText, r.subjectSummary, r.updatedAt].map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";"))];
+      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "resultados_turma.csv"; a.click(); URL.revokeObjectURL(url);
+    });
+
+    // ==================== PASSO 6: PWA ====================
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+      window.addEventListener("load", () => { navigator.serviceWorker.register("./sw.js").catch(() => {}); });
+    }
+
+    renderSubjects(); renderSavedKeysChips(); renderAnswerKeyEditor(); refreshOmrExamSelect(); renderClassResults();
   </script>
 </body>
 </html>
